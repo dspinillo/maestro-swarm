@@ -158,9 +158,25 @@ export type AgentHostDependencyInfo = {
   uninstall?: AgentUninstallStrategy;
 };
 
+/** A single selectable model exposed by an agent (mirrors the plugin modelOptionSchema). */
+export type AgentModelOption = {
+  name: string;
+  description?: string;
+  modelFeatures?: {
+    contextWindowSize?: number;
+    speed?: number;
+    intelligence?: number;
+  };
+};
+
+/** Models capability DTO: a selectable map of model ids, or no model selection. */
+export type AgentModelsCapability =
+  | { kind: 'selectable'; modelOptions: Record<string, AgentModelOption> }
+  | { kind: 'none' };
+
 export type AgentCapabilities = {
   hostDependency: AgentHostDependencyInfo;
-  models: { kind: string };
+  models: AgentModelsCapability;
   effort: { kind: string };
   prompt: { kind: string };
   sessions: { kind: string };
