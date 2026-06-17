@@ -177,3 +177,13 @@ Ao receber este documento:
 
 > **Primeira instrução ao abrir o Claude Code:**
 > *"Leia o CLAUDE.md. Clone e explore o codebase do Emdash (AGENTS.md primeiro, depois src/main/core/). Mapeie o que já existe e apresente o plano de adições antes de escrever qualquer código."*
+
+---
+
+## 10. Arquitetura interna herdada do Emdash
+
+A documentação de arquitetura interna do Emdash (base deste fork) está em `@AGENTS.md`.
+Estrutura real: monorepo pnpm — app Electron em `apps/emdash-desktop/`, lógica de
+agentes/plugins em `packages/core/` (`@emdash/core`).
+
+@AGENTS.md
