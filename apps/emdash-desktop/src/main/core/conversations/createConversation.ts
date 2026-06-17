@@ -50,7 +50,10 @@ export async function createConversation(
     .where(eq(conversations.taskId, params.taskId))
     .limit(1);
 
-  const config = params.autoApprove === undefined ? undefined : { autoApprove: params.autoApprove };
+  const config =
+    params.autoApprove === undefined && params.model === undefined
+      ? undefined
+      : { autoApprove: params.autoApprove, model: params.model };
 
   const [row] = await database
     .insert(conversations)

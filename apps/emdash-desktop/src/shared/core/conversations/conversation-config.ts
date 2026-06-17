@@ -9,6 +9,8 @@ export function isDroidProviderSessionId(value: string): boolean {
 
 const conversationConfigV0Schema = z.object({
   autoApprove: z.boolean().optional(),
+  /** Selected model id for the agent (e.g. 'opus'); empty/undefined = agent default. */
+  model: z.string().optional(),
   /** Provider-native session id (e.g. Droid UUID) for resuming the correct chat. */
   providerSessionId: z.string().optional(),
   /** Initial prompt to deliver on the first spawn; cleared from config after the session starts. */

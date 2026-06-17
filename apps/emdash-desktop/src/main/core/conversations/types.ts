@@ -15,6 +15,8 @@ export interface ConversationProvider {
 
 export type ConversationConfig = {
   autoApprove?: boolean;
+  /** Selected model id passed to the agent CLI (e.g. 'opus'); undefined = agent default. */
+  model?: string;
   /** Provider-native session id (e.g. Codex rollout UUID) used when resuming. */
   providerSessionId?: string;
 };
