@@ -77,7 +77,25 @@ export const plugin = definePlugin(
       supportedTransports: ['stdio', 'http'],
     },
     models: {
-      kind: 'none',
+      kind: 'selectable',
+      modelOptions: {
+        // ids match Claude Code's `--model` aliases; auth rides the user's login/subscription.
+        opus: {
+          name: 'Opus',
+          description: 'Most capable — architecture and complex reasoning.',
+          modelFeatures: { speed: 2, intelligence: 5 },
+        },
+        sonnet: {
+          name: 'Sonnet',
+          description: 'Balanced — day-to-day feature implementation.',
+          modelFeatures: { speed: 4, intelligence: 4 },
+        },
+        haiku: {
+          name: 'Haiku',
+          description: 'Fastest — boilerplate, scaffolding, and tests.',
+          modelFeatures: { speed: 5, intelligence: 3 },
+        },
+      },
     },
     plugins: {
       kind: 'none',
@@ -101,6 +119,7 @@ export const provider = registerPluginBehavior(plugin, {
         initialPromptFlag: '',
         resumeFlag: '--resume',
         sessionIdFlag: '--session-id',
+        modelFlag: '--model',
       }),
   },
   hooks: buildClaudeHookConfig(),

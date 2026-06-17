@@ -55,6 +55,13 @@ export type StandardCommandSpec = {
   sessionIdAlways?: boolean;
   /** When true, skip auto-approve flag on resume (kimi special case). */
   omitAutoApproveOnResume?: boolean;
+  /**
+   * Flag for selecting a model, e.g. '--model'. When set and `ctx.model` is a non-empty
+   * string, `<modelFlag> <model>` is appended (or `<modelFlag><model>` when the flag ends
+   * with '='). The model id is passed as a CLI flag to the local binary, so model selection
+   * always rides the user's existing subscription/login — never an API key.
+   */
+  modelFlag?: string;
   /** List of singleton flags to deduplicate (keep first occurrence only). */
   deduplicateFlags?: string[];
   /** Validate a session ID before using it for resume (e.g. opencode needs 'ses' prefix). */
@@ -74,6 +81,12 @@ export function buildStandardCommand(ctx: CommandContext, spec: StandardCommandS
   // Default args (e.g. goose's ['run', '-s'])
   if (spec.defaultArgs?.length) {
     args.push(...spec.defaultArgs);
+  }
+
+  // Model selection. Passed as a CLI flag to the local binary so it rides the user's
+  // subscription/login; empty string means "let the agent use its own default".
+  if (spec.modelFlag && ctx.model) {
+    appendFlagValue(args, spec.modelFlag, ctx.model);
   }
 
   // Session / resume logic.
