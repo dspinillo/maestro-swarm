@@ -1,3 +1,4 @@
+import { GitCommit } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { useMemo } from 'react';
 import { useConnectedIssueProviders } from '@renderer/features/integrations/use-connected-issue-providers';
@@ -15,6 +16,7 @@ import { useFeatureFlag } from '@renderer/lib/hooks/useFeatureFlag';
 import { useNavigate } from '@renderer/lib/layout/navigation-provider';
 import { type BaseModalProps } from '@renderer/lib/modal/modal-provider';
 import { appState } from '@renderer/lib/stores/app-state';
+import { Alert, AlertDescription, AlertTitle } from '@renderer/lib/ui/alert';
 import { ConfirmButton } from '@renderer/lib/ui/confirm-button';
 import {
   DialogContentArea,
@@ -118,6 +120,17 @@ export const CreateTaskModal = observer(function CreateTaskModal({
       </DialogHeader>
       <DialogContentArea>
         <div className="flex w-full flex-col gap-5">
+          {isUnborn && (
+            <Alert variant="warning">
+              <GitCommit />
+              <AlertTitle>This repository has no commits yet</AlertTitle>
+              <AlertDescription>
+                Git can&apos;t create a worktree until the repository has at least one commit. Make
+                an initial commit (e.g. <code>git commit --allow-empty -m &quot;init&quot;</code>),
+                then create your task.
+              </AlertDescription>
+            </Alert>
+          )}
           <TaskNameField state={state.taskName} />
           <LinkedEntitySection
             state={state}
