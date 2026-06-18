@@ -1,4 +1,4 @@
-export type SidebarTab = 'conversations' | 'changes' | 'files';
+export type SidebarTab = 'conversations' | 'changes' | 'files' | 'checks';
 
 export type FileRendererData =
   | { kind: 'text' }
