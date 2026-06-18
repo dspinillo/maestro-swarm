@@ -7,6 +7,7 @@ import { hostDependencyStore } from '@main/core/dependencies/host-dependency-sto
 import type { IExecutionContext } from '@main/core/execution-context/types';
 import { SshFileSystem } from '@main/core/fs/impl/ssh-fs';
 import type { Pty } from '@main/core/pty/pty';
+import { stripSubscriptionBypassEnv } from '@main/core/pty/pty-env';
 import { ptySessionRegistry } from '@main/core/pty/pty-session-registry';
 import { resolveSshCommand } from '@main/core/pty/spawn-utils';
 import { openSsh2Pty } from '@main/core/pty/ssh2-pty';
@@ -172,7 +173,9 @@ export class SshConversationProvider implements ConversationProvider {
       const sshCommand = resolveSshCommand(
         'agent',
         cfg,
-        { ...providerEnv, ...colorEnv, ...this.taskEnvVars },
+        // Guardrail (3.3): strip subscription-bypass vars from the env we forward
+        // to the remote agent so it uses the remote login/subscription, not paid API.
+        stripSubscriptionBypassEnv({ ...providerEnv, ...colorEnv, ...this.taskEnvVars }),
         profile
       );
 

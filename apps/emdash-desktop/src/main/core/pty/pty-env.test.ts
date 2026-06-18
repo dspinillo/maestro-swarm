@@ -143,7 +143,9 @@ describe('buildAgentEnv provider env forwarding', () => {
     });
 
     const { buildAgentEnv } = await loadPtyEnv();
-    const env = buildAgentEnv();
+    // subscriptionOnly: false to test the raw passthrough mechanism; the default
+    // (guardrail on) is covered separately in the subscription guardrail block.
+    const env = buildAgentEnv({ subscriptionOnly: false });
 
     for (const [key, value] of Object.entries(providerEnv)) {
       expect(env[key]).toBe(value);
@@ -158,6 +160,7 @@ describe('buildAgentEnv provider env forwarding', () => {
     const { buildAgentEnv } = await loadPtyEnv();
     const env = buildAgentEnv({
       agentApiVars: false,
+      subscriptionOnly: false,
       hook: { port: 1234, ptyId: 'claude:conv-1', token: 'real-token' },
       providerVars: {
         ANTHROPIC_BASE_URL: 'https://example.test',
@@ -173,5 +176,61 @@ describe('buildAgentEnv provider env forwarding', () => {
     expect(env.EMDASH_HOOK_PORT).toBe('1234');
     expect(env.EMDASH_PTY_ID).toBe('claude:conv-1');
     expect(env.EMDASH_HOOK_TOKEN).toBe('real-token');
+  });
+});
+
+describe('subscription guardrail (principle 3.3)', () => {
+  it('strips subscription-bypass vars from process.env by default', async () => {
+    Object.assign(process.env, {
+      ANTHROPIC_API_KEY: 'sk-ant-should-not-leak',
+      OPENAI_API_KEY: 'sk-openai-should-not-leak',
+      GEMINI_API_KEY: 'gem-should-not-leak',
+      ANTHROPIC_BASE_URL: 'https://paid.example.test',
+    });
+    const { buildAgentEnv } = await loadPtyEnv();
+    const env = buildAgentEnv();
+
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+    expect(env.GEMINI_API_KEY).toBeUndefined();
+    expect(env.ANTHROPIC_BASE_URL).toBeUndefined();
+  });
+
+  it('strips subscription-bypass vars even when injected via providerVars', async () => {
+    const { buildAgentEnv } = await loadPtyEnv();
+    const env = buildAgentEnv({
+      agentApiVars: false,
+      providerVars: { ANTHROPIC_API_KEY: 'sk-ant-byok', GH_TOKEN: 'gho-keep-me' },
+    });
+
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+    // Git/PR tokens and subscription auth are NOT bypass vars — they must survive.
+    expect(env.GH_TOKEN).toBe('gho-keep-me');
+  });
+
+  it('keeps API keys when subscriptionOnly is explicitly disabled (BYOK opt-out)', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-byok';
+    const { buildAgentEnv } = await loadPtyEnv();
+    const env = buildAgentEnv({ subscriptionOnly: false });
+
+    expect(env.ANTHROPIC_API_KEY).toBe('sk-ant-byok');
+  });
+
+  it('stripSubscriptionBypassEnv removes keys but preserves proxies and git tokens', async () => {
+    const { stripSubscriptionBypassEnv } = await loadPtyEnv();
+    const env = stripSubscriptionBypassEnv({
+      ANTHROPIC_API_KEY: 'strip-me',
+      OPENAI_BASE_URL: 'strip-me',
+      COPILOT_CLI_TOKEN: 'keep-me',
+      HTTP_PROXY: 'http://proxy:8080',
+      GITHUB_TOKEN: 'keep-me',
+    });
+
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(env.OPENAI_BASE_URL).toBeUndefined();
+    // Subscription auth token, proxy, and git token are preserved.
+    expect(env.COPILOT_CLI_TOKEN).toBe('keep-me');
+    expect(env.HTTP_PROXY).toBe('http://proxy:8080');
+    expect(env.GITHUB_TOKEN).toBe('keep-me');
   });
 });

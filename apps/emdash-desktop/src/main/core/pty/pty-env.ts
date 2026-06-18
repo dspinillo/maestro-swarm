@@ -83,6 +83,62 @@ export const AGENT_ENV_VARS = [
   'XAI_API_KEY',
 ] as const;
 
+/**
+ * Subscription-bypass env vars (maestro-swarm guardrail for principle 3.3).
+ *
+ * When any of these reach an agent CLI, the agent bills to a paid API/cloud
+ * endpoint instead of the user's local login/subscription (Claude Max/Pro,
+ * ChatGPT, Cursor, Google One, Kimi, etc.). They are a strict subset of
+ * AGENT_ENV_VARS — proxies, model-name hints, config dirs, git tokens
+ * (GH_TOKEN/GITHUB_TOKEN), and subscription auth tokens that ARE the login
+ * (COPILOT_CLI_TOKEN, AUGMENT_SESSION_AUTH) are deliberately NOT included.
+ */
+export const SUBSCRIPTION_BYPASS_ENV_VARS = [
+  'AMP_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_BASE_URL',
+  'AUTOHAND_API_KEY',
+  'AZURE_OPENAI_API_ENDPOINT',
+  'AZURE_OPENAI_API_KEY',
+  'AZURE_OPENAI_KEY',
+  'BAILIAN_CODING_PLAN_API_KEY',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CODEBUFF_API_KEY',
+  'CURSOR_API_KEY',
+  'DASHSCOPE_API_KEY',
+  'FACTORY_API_KEY',
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
+  'GOOGLE_GEMINI_BASE_URL',
+  'GOOGLE_VERTEX_BASE_URL',
+  'GOOSE_PROVIDER__API_KEY',
+  'GROK_CODE_XAI_API_KEY',
+  'GROK_DEPLOYMENT_KEY',
+  'KIMI_API_KEY',
+  'MISTRAL_API_KEY',
+  'MOONSHOT_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENAI_BASE_URL',
+  'OPENROUTER_API_KEY',
+  'OPENROUTER_BASE_URL',
+  'XAI_API_KEY',
+] as const;
+
+const SUBSCRIPTION_BYPASS_ENV_SET: ReadonlySet<string> = new Set(SUBSCRIPTION_BYPASS_ENV_VARS);
+
+/**
+ * Remove subscription-bypass vars from an env map (in place) so the agent CLI
+ * falls back to the user's local login/subscription. Returns the same map.
+ */
+export function stripSubscriptionBypassEnv(env: Record<string, string>): Record<string, string> {
+  for (const key of Object.keys(env)) {
+    if (SUBSCRIPTION_BYPASS_ENV_SET.has(key)) delete env[key];
+  }
+  return env;
+}
+
 const DISPLAY_ENV_VARS = [
   'DISPLAY', // X11 display server
   'XAUTHORITY', // X11 auth cookie (often non-standard path on Wayland+GNOME)
@@ -171,6 +227,14 @@ export interface AgentEnvOptions {
    * Per-provider variables configured in custom execution settings.
    */
   providerVars?: Record<string, string>;
+
+  /**
+   * maestro-swarm guardrail (principle 3.3): when true (default), strip
+   * subscription-bypass vars (API keys, billed base URLs, Bedrock/Vertex
+   * toggles) so the agent consumes the user's subscription, never paid API
+   * tokens. Set false only to deliberately allow bring-your-own-key billing.
+   */
+  subscriptionOnly?: boolean;
 }
 
 /**
@@ -237,6 +301,7 @@ export function buildAgentEnv(options: AgentEnvOptions = {}): Record<string, str
     hook,
     providerVars,
     shellProfile,
+    subscriptionOnly = true,
   } = options;
 
   // process.env.PATH is enriched at startup by resolveUserEnv() so it already
@@ -287,6 +352,12 @@ export function buildAgentEnv(options: AgentEnvOptions = {}): Record<string, str
     env.EMDASH_HOOK_PORT = String(hook.port);
     env.EMDASH_PTY_ID = hook.ptyId;
     env.EMDASH_HOOK_TOKEN = hook.token;
+  }
+
+  // Guardrail (principle 3.3): applied last so vars from process.env AND
+  // providerVars are both stripped, forcing subscription/login-based auth.
+  if (subscriptionOnly) {
+    stripSubscriptionBypassEnv(env);
   }
 
   return env;

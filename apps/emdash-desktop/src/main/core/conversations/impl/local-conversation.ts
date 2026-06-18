@@ -11,7 +11,7 @@ import { hostDependencyStore } from '@main/core/dependencies/host-dependency-sto
 import type { IExecutionContext } from '@main/core/execution-context/types';
 import { spawnLocalPty } from '@main/core/pty/local-pty';
 import type { Pty } from '@main/core/pty/pty';
-import { buildAgentEnv } from '@main/core/pty/pty-env';
+import { buildAgentEnv, stripSubscriptionBypassEnv } from '@main/core/pty/pty-env';
 import { ptySessionRegistry } from '@main/core/pty/pty-session-registry';
 import { logLocalPtySpawnWarnings, resolveLocalPtySpawn } from '@main/core/pty/pty-spawn-platform';
 import { getTerminalColorEnv } from '@main/core/pty/terminal-color-scheme';
@@ -181,7 +181,9 @@ export class LocalConversationProvider implements ConversationProvider {
         command: resolved.command,
         args: resolved.args,
         cwd: resolved.cwd,
-        env: {
+        // Guardrail (3.3): strip subscription-bypass vars from the FINAL merged env
+        // so taskEnvVars (.emdash.json) can't re-introduce paid-API credentials.
+        env: stripSubscriptionBypassEnv({
           ...buildAgentEnv({
             hook: port > 0 ? { port, ptyId, token } : undefined,
             providerVars,
@@ -189,7 +191,7 @@ export class LocalConversationProvider implements ConversationProvider {
           }),
           ...colorEnv,
           ...this.taskEnvVars,
-        },
+        }),
         cols: spawnSize.cols,
         rows: spawnSize.rows,
       });
