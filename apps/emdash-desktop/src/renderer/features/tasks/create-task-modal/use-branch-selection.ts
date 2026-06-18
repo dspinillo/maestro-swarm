@@ -43,12 +43,18 @@ export function useBranchSelection(
       : undefined
   );
 
+  // Fall back to the project-root current branch when the repo store hasn't resolved a
+  // defaultBranch yet (e.g. while a worktree/task view is active). Without this the base
+  // branch is undefined and task creation is blocked whenever a workspace already exists.
+  const fallbackBranch: GitBranchRef | undefined =
+    defaultBranch ?? (currentBranchName ? { type: 'local', branch: currentBranchName } : undefined);
+
   const selectedBranch: GitBranchRef | undefined =
     !createBranchAndWorktree && currentBranchName
       ? { type: 'local', branch: currentBranchName }
       : branchOverride !== undefined && branchOverride.projectId === selectedProjectId
         ? branchOverride.branch
-        : defaultBranch;
+        : fallbackBranch;
 
   const setSelectedBranch = useCallback(
     (branch: GitBranchRef | undefined) => {

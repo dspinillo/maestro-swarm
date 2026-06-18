@@ -47,8 +47,16 @@ export function InlineModelSelector({
   const modelOptions = useModelOptions(providerId);
   if (!modelOptions) return null;
 
+  // value->label map so the trigger shows the model name (e.g. "Default", "Opus")
+  // instead of the raw sentinel/id before the dropdown is ever opened.
+  const items: Record<string, string> = {
+    [DEFAULT_MODEL]: 'Default',
+    ...Object.fromEntries(Object.entries(modelOptions).map(([id, option]) => [id, option.name])),
+  };
+
   return (
     <Select
+      items={items}
       value={value ?? DEFAULT_MODEL}
       onValueChange={(next) => onChange(!next || next === DEFAULT_MODEL ? undefined : next)}
     >
