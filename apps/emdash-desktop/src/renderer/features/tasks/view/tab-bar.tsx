@@ -87,6 +87,16 @@ export const TabBar = observer(function TabBar() {
 
   const resolvedTabs = tabManager.resolvedTabs;
 
+  // Phase 1 (chat-first): in the safe initial state — a single conversation tab in a
+  // single pane with nothing else open — slim the tab bar down to just its actions so
+  // the conversation reads as the primary surface. The moment any file/diff/browser tab
+  // opens or the pane is split, the full tab bar returns. The hooks above remain mounted
+  // in both branches, so tab keyboard shortcuts are preserved regardless.
+  const isChatFirstInitial =
+    tabGroupManager.groups.length === 1 &&
+    resolvedTabs.length === 1 &&
+    resolvedTabs[0].kind === 'conversation';
+
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -97,6 +107,16 @@ export const TabBar = observer(function TabBar() {
     );
     el?.scrollIntoView({ behavior: 'instant', inline: 'nearest', block: 'nearest' });
   }, [tabManager.activeTabId]);
+
+  if (isChatFirstInitial) {
+    // Slim, borderless strip: keep the actions (new conversation, open file, split)
+    // reachable but drop the redundant single tab and heavy chrome.
+    return (
+      <div className="task-tab-bar flex h-[41px] shrink-0 items-center justify-end bg-background">
+        <TabBarActions />
+      </div>
+    );
+  }
 
   return (
     <div className="task-tab-bar flex h-[41px] shrink-0 items-center justify-between border-b border-border bg-background-secondary">
