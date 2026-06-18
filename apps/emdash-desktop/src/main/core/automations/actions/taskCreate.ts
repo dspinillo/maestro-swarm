@@ -188,6 +188,7 @@ export async function executeTaskCreate(
           provider,
           automation.conversationConfig?.autoApprove
         ),
+        model: automation.conversationConfig?.model,
         initialPrompt: prompt,
         isInitialConversation: true,
       });

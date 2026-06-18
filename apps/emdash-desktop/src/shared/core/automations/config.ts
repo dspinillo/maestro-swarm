@@ -19,6 +19,8 @@ export const conversationConfigSchema = z.object({
   provider: z.string(),
   title: z.string().optional(),
   autoApprove: z.boolean(),
+  /** Selected model id (e.g. 'opus'); undefined = agent default. Used by orchestrator dispatch. */
+  model: z.string().optional(),
 });
 
 export type ConversationConfig = z.infer<typeof conversationConfigSchema>;
