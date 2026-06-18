@@ -20,6 +20,7 @@ export function buildInitialConversation(
     title: nextDefaultConversationTitle(provider, []),
     initialPrompt: buildFinalPrompt(state.issueContext, state.prompt),
     autoApprove: getAutoApproveDefault(provider),
+    model: state.model,
   };
 }
 

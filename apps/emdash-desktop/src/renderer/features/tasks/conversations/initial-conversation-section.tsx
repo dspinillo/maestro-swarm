@@ -17,6 +17,7 @@ import { appendInitialConversationText } from '../create-task-modal/initial-conv
 import { usePromptFileDrop } from '../create-task-modal/use-prompt-file-drop';
 import { AddContextPopover } from './add-context-popover';
 import { buildIssueContextText, buildTaskContextActions } from './context-actions';
+import { InlineModelSelector } from './model-selector';
 import { useEffectiveProvider } from './use-effective-provider';
 
 export type InitialConversationState = {
@@ -25,6 +26,9 @@ export type InitialConversationState = {
   projectId?: string;
   prompt: string;
   setPrompt: Dispatch<SetStateAction<string>>;
+  /** Selected model id, or undefined for the agent's default. */
+  model: string | undefined;
+  setModel: (model: string | undefined) => void;
   issueContext: string | null;
   setIssueContext: (ctx: string | null) => void;
   connectionId?: string;
@@ -37,6 +41,7 @@ export function useInitialConversationState(
   const connectionId = projectId ? getProjectSshConnectionId(projectId) : undefined;
   const { providerId, setProviderOverride } = useEffectiveProvider(connectionId, initialProvider);
   const [prompt, setPrompt] = useState('');
+  const [model, setModel] = useState<string | undefined>(undefined);
   const [issueContext, setIssueContext] = useState<string | null>(null);
 
   const [prevProjectId, setPrevProjectId] = useState(projectId);
@@ -44,7 +49,15 @@ export function useInitialConversationState(
     setPrevProjectId(projectId);
     setProviderOverride(null);
     setPrompt('');
+    setModel(undefined);
     setIssueContext(null);
+  }
+
+  // Drop a stale model whenever the agent changes (model ids are provider-specific).
+  const [prevProvider, setPrevProvider] = useState(providerId);
+  if (providerId !== prevProvider) {
+    setPrevProvider(providerId);
+    setModel(undefined);
   }
 
   return {
@@ -53,6 +66,8 @@ export function useInitialConversationState(
     projectId,
     prompt,
     setPrompt,
+    model,
+    setModel,
     issueContext,
     setIssueContext,
     connectionId,
@@ -120,13 +135,21 @@ export function InitialConversationField({
         {...dropHandlers}
       >
         <div className="flex w-full items-center justify-between gap-2 px-2 pt-1">
-          <AgentSelector
-            value={state.provider}
-            onChange={(provider) => state.setProvider(provider)}
-            connectionId={state.connectionId}
-            className="h-6! w-fit! rounded-none border-0 p-0! text-sm!"
-            contentClassName="w-64"
-          />
+          <div className="flex min-w-0 items-center gap-1">
+            <AgentSelector
+              value={state.provider}
+              onChange={(provider) => state.setProvider(provider)}
+              connectionId={state.connectionId}
+              className="h-6! w-fit! rounded-none border-0 p-0! text-sm!"
+              contentClassName="w-64"
+            />
+            <InlineModelSelector
+              providerId={state.provider}
+              value={state.model}
+              onChange={state.setModel}
+              triggerClassName="h-6 w-fit gap-1 border-0 px-1 text-xs text-foreground-muted"
+            />
+          </div>
           <div className="flex items-center gap-2">
             <AddContextPopover
               actions={contextActions}
