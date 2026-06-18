@@ -21,6 +21,8 @@ export const orchestratorStepSchema = z.object({
   provider: providerIdSchema,
   /** Model id (e.g. 'opus'); undefined = the agent's own default. */
   model: z.string().optional(),
+  /** Permission mode (e.g. 'plan'); undefined = the agent's own default (Agent mode). */
+  permissionMode: z.string().optional(),
   /** Ids of steps that must complete before this one starts (enables fan-out + chaining). */
   dependsOn: z.array(z.string()).optional(),
   /** Child task spawned for this step; set once dispatched. */

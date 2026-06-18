@@ -19,6 +19,7 @@ import { jiraController } from './core/jira/controller';
 import { linearController } from './core/linear/controller';
 import { mcpController } from './core/mcp/controller';
 import { mondayController } from './core/monday/controller';
+import { orchestratorController } from './core/orchestrator/controller';
 import { plainController } from './core/plain/controller';
 import { planeController } from './core/plane/controller';
 import { previewServersController } from './core/preview-servers/controller';
@@ -72,6 +73,7 @@ export const rpcRouter = createRPCRouter({
   projects: projectController,
   previewServers: previewServersController,
   tasks: taskController,
+  orchestrator: orchestratorController,
   conversations: conversationController,
   terminals: terminalsController,
   mcp: mcpController,
