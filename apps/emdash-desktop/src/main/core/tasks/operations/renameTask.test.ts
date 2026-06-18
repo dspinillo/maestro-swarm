@@ -35,6 +35,7 @@ function makeTaskRow(values: Partial<TaskRow>): TaskRow {
     workspaceIntent: values.workspaceIntent ?? null,
     type: values.type ?? 'task',
     automationRunId: values.automationRunId ?? null,
+    orchestratorPlan: values.orchestratorPlan ?? null,
   };
 }
 

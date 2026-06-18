@@ -16,6 +16,7 @@ import {
 } from '@shared/core/automations/config';
 import { conversationConfig } from '@shared/core/conversations/conversation-config';
 import { linkedIssue } from '@shared/core/linked-issue';
+import { orchestratorPlan } from '@shared/core/orchestrator/plan';
 import { sshConnectionMetadata } from '@shared/core/ssh/ssh-connection-metadata';
 import type { TerminalShellId } from '@shared/core/terminals/terminal-settings';
 import { workspaceConfig } from '@shared/core/workspaces/workspace-config';
@@ -145,6 +146,7 @@ export const tasks = sqliteTable(
     workspaceIntent: text('workspace_intent'), // JSON: { git: GitSetup; workspace: WorkspaceLocation }
     type: text('type').notNull().default('task'), // 'task' | 'automation-run' | 'orchestrator'
     automationRunId: text('automation_run_id'), // set when type = 'automation-run'; FK added after automationRuns is defined
+    orchestratorPlan: versionedJsonColumn(orchestratorPlan)('orchestrator_plan'), // set when type = 'orchestrator'; the fan-out plan (ADR 0003)
   },
   (table) => ({
     projectIdIdx: index('idx_tasks_project_id').on(table.projectId),

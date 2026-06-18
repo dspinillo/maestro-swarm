@@ -1,6 +1,6 @@
 import type { TaskRow } from '@main/db/schema';
 import type { PullRequest } from '@shared/core/pull-requests/pull-requests';
-import type { Task, TaskLifecycleStatus } from '@shared/core/tasks/tasks';
+import type { Task, TaskLifecycleStatus, TaskType } from '@shared/core/tasks/tasks';
 
 export function mapTaskRowToTask(
   row: TaskRow,
@@ -22,7 +22,7 @@ export function mapTaskRowToTask(
     statusChangedAt: row.statusChangedAt,
     isPinned: row.isPinned === 1,
     workspaceId: row.workspaceId ?? undefined,
-    type: (row.type as 'task' | 'automation-run') ?? 'task',
+    type: (row.type as TaskType) ?? 'task',
     automationRunId: row.automationRunId ?? undefined,
   };
 }
