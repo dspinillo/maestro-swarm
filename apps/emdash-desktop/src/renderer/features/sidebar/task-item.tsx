@@ -123,7 +123,17 @@ export const SidebarTaskItem = observer(function SidebarTaskItem({
           </span>
         </SidebarMenuAction>
         <div className="ml-2 flex shrink-0 items-center justify-end gap-1.5">
-          {showLineChanges && <TaskGitDiffStats task={task} />}
+          {/* Phase 4: de-emphasize numeric diff stats — subtle by default, full on hover/active. */}
+          {showLineChanges && (
+            <span
+              className={cn(
+                'transition-opacity group-hover/row:opacity-100',
+                isActive ? 'opacity-100' : 'opacity-50'
+              )}
+            >
+              <TaskGitDiffStats task={task} />
+            </span>
+          )}
           {showPrStatus && <RenderPrBadge task={task} />}
           <TaskSidebarTrailingSlot task={task} showTimestamp={showTimestamps} />
         </div>
