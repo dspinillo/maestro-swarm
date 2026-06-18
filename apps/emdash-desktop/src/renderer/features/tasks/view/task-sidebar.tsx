@@ -1,10 +1,13 @@
+import { PanelRightClose } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import {
   useTaskViewContext,
   useWorkspaceViewModel,
 } from '@renderer/features/tasks/task-view-context';
+import { Button } from '@renderer/lib/ui/button';
 import { EmptyState } from '@renderer/lib/ui/empty-state';
 import { ShowHide } from '@renderer/lib/ui/show-hide';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/lib/ui/tooltip';
 import { cn } from '@renderer/utils/utils';
 import { SidebarConversationsList } from '../conversations/sidebar-conversations-list';
 import { ChangesPanel } from '../diff-view/changes-panel/changes-panel';
@@ -50,22 +53,37 @@ export const TaskSidebar = observer(function TaskSidebar() {
       className="flex h-full min-h-0 flex-col overflow-hidden"
       style={isSidebarCollapsed ? { display: 'none' } : undefined}
     >
-      <div className="flex h-[41px] shrink-0 items-center gap-1 border-b border-border bg-background-secondary px-2">
-        {PANEL_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => taskView.setSidebarTab(tab.id)}
-            className={cn(
-              'rounded px-2 py-1 text-xs font-medium transition-colors',
-              activeTab === tab.id
-                ? 'bg-background text-foreground'
-                : 'text-foreground-muted hover:text-foreground'
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="flex h-[41px] shrink-0 items-center justify-between gap-1 border-b border-border bg-background-secondary px-2">
+        <div className="flex items-center gap-1">
+          {PANEL_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => taskView.setSidebarTab(tab.id)}
+              className={cn(
+                'rounded px-2 py-1 text-xs font-medium transition-colors',
+                activeTab === tab.id
+                  ? 'bg-background text-foreground'
+                  : 'text-foreground-muted hover:text-foreground'
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <Tooltip>
+          <TooltipTrigger>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Collapse panel"
+              onClick={() => taskView.setSidebarCollapsed(true)}
+            >
+              <PanelRightClose className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Collapse panel</TooltipContent>
+        </Tooltip>
       </div>
       <div className="min-h-0 flex-1">
         <ShowHide visible={activeTab === 'conversations'}>
