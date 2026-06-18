@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DISPATCH, dispatchFor } from './dispatch';
-import { orchestratorPlanSchema, readySteps, type OrchestratorStep } from './plan';
+import {
+  buildInitialPlan,
+  type DraftStep,
+  orchestratorPlanSchema,
+  readySteps,
+  validatePlanDependencies,
+  type OrchestratorStep,
+} from './plan';
 
 describe('dispatchFor', () => {
   it('maps task kinds to the CLAUDE.md §4 defaults', () => {
@@ -59,5 +66,78 @@ describe('readySteps', () => {
   it('does not return a step whose dependency is still pending', () => {
     const ready = readySteps(plan).map((s) => s.id);
     expect(ready).not.toContain('c');
+  });
+});
+
+function draft(partial: Partial<DraftStep> & Pick<DraftStep, 'id'>): DraftStep {
+  return { title: partial.id, prompt: 'do it', provider: 'claude', ...partial };
+}
+
+describe('buildInitialPlan', () => {
+  it('starts the plan awaiting approval with every step pending', () => {
+    const plan = buildInitialPlan('build auth', [draft({ id: 'a' }), draft({ id: 'b' })]);
+    expect(plan.status).toBe('awaiting-approval');
+    expect(plan.steps.map((s) => s.status)).toEqual(['pending', 'pending']);
+    // Round-trips through the versioned schema (i.e. it is a valid plan).
+    expect(() => orchestratorPlanSchema.parse(plan)).not.toThrow();
+  });
+
+  it('preserves dependency edges from the draft steps', () => {
+    const plan = buildInitialPlan('m', [draft({ id: 'a' }), draft({ id: 'b', dependsOn: ['a'] })]);
+    expect(plan.steps[1].dependsOn).toEqual(['a']);
+  });
+});
+
+describe('validatePlanDependencies', () => {
+  it('accepts a sound DAG', () => {
+    const plan = buildInitialPlan('m', [
+      draft({ id: 'a' }),
+      draft({ id: 'b', dependsOn: ['a'] }),
+      draft({ id: 'c', dependsOn: ['a', 'b'] }),
+    ]);
+    expect(validatePlanDependencies(plan)).toEqual([]);
+  });
+
+  it('flags a dependency on a non-existent step', () => {
+    const plan = buildInitialPlan('m', [draft({ id: 'a', dependsOn: ['ghost'] })]);
+    expect(validatePlanDependencies(plan)).toContainEqual({
+      type: 'unknown-dependency',
+      stepId: 'a',
+      dependsOn: 'ghost',
+    });
+  });
+
+  it('flags a self-dependency', () => {
+    const plan = buildInitialPlan('m', [draft({ id: 'a', dependsOn: ['a'] })]);
+    expect(validatePlanDependencies(plan)).toContainEqual({ type: 'self-dependency', stepId: 'a' });
+  });
+
+  it('flags duplicate step ids', () => {
+    const plan = buildInitialPlan('m', [draft({ id: 'a' }), draft({ id: 'a' })]);
+    expect(validatePlanDependencies(plan)).toContainEqual({
+      type: 'duplicate-step-id',
+      stepId: 'a',
+    });
+  });
+
+  it('detects a cycle and reports the stuck step ids', () => {
+    const plan = buildInitialPlan('m', [
+      draft({ id: 'a', dependsOn: ['c'] }),
+      draft({ id: 'b', dependsOn: ['a'] }),
+      draft({ id: 'c', dependsOn: ['b'] }),
+    ]);
+    const errors = validatePlanDependencies(plan);
+    const cycle = errors.find((e) => e.type === 'cycle');
+    expect(cycle).toBeDefined();
+    expect(cycle?.type === 'cycle' && cycle.stepIds.sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('does not report a cycle when an unknown dependency breaks the chain', () => {
+    const plan = buildInitialPlan('m', [
+      draft({ id: 'a', dependsOn: ['ghost'] }),
+      draft({ id: 'b', dependsOn: ['a'] }),
+    ]);
+    const errors = validatePlanDependencies(plan);
+    expect(errors.some((e) => e.type === 'cycle')).toBe(false);
   });
 });

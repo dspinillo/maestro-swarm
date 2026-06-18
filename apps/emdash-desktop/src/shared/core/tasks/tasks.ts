@@ -70,9 +70,20 @@ export type Task = {
   conversations: Record<string, number>;
   workspaceGit?: { linesAdded: number; linesDeleted: number };
   workspaceId?: string;
-  type: 'task' | 'automation-run';
+  type: TaskType;
   automationRunId?: string;
 };
+
+/**
+ * Task variants. `'orchestrator'` is the parent of an orchestrated fan-out: it holds
+ * the mission + plan (JSON on its config) and spawns child `'task'`s, one per plan
+ * step. See ADR 0003. Stored in the `type` text column (no migration — value only).
+ */
+export type TaskType = 'task' | 'automation-run' | 'orchestrator';
+
+export function isOrchestratorTask(task: Pick<Task, 'type'>): boolean {
+  return task.type === 'orchestrator';
+}
 
 export type TaskBootstrapStatus =
   | { status: 'ready' }

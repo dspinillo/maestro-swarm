@@ -54,3 +54,86 @@ export function readySteps(plan: OrchestratorPlan): OrchestratorStep[] {
     (s) => s.status === 'pending' && (s.dependsOn ?? []).every((dep) => completed.has(dep))
   );
 }
+
+/** A step before it enters a plan: no runtime state (status/childTaskId) yet. */
+export type DraftStep = Omit<OrchestratorStep, 'status' | 'childTaskId'>;
+
+/**
+ * Build a fresh plan from a mission and its draft steps. Every step starts
+ * `pending` and the plan starts `awaiting-approval` — nothing is dispatched until
+ * the user approves (CLAUDE.md §7, ADR 0003 §3). Callers should run
+ * `validatePlanDependencies` before approval to reject cyclic/unknown references.
+ */
+export function buildInitialPlan(mission: string, steps: DraftStep[]): OrchestratorPlan {
+  return {
+    version: '1',
+    mission,
+    status: 'awaiting-approval',
+    steps: steps.map((s) => ({ ...s, status: 'pending' as const })),
+  };
+}
+
+/** A structural problem in a plan's step graph that would block or break execution. */
+export type PlanDependencyError =
+  | { type: 'duplicate-step-id'; stepId: string }
+  | { type: 'unknown-dependency'; stepId: string; dependsOn: string }
+  | { type: 'self-dependency'; stepId: string }
+  | { type: 'cycle'; stepIds: string[] };
+
+/**
+ * Validate a plan's dependency graph so the fan-out can never deadlock. Detects
+ * duplicate step ids, references to non-existent steps, self-dependencies, and
+ * cycles (via Kahn's algorithm — any step that never reaches in-degree 0 is in a
+ * cycle). Returns an empty array when the plan is structurally sound.
+ */
+export function validatePlanDependencies(plan: OrchestratorPlan): PlanDependencyError[] {
+  const errors: PlanDependencyError[] = [];
+
+  // Duplicate ids — a malformed plan; later checks assume ids are unique.
+  const seen = new Set<string>();
+  for (const step of plan.steps) {
+    if (seen.has(step.id)) errors.push({ type: 'duplicate-step-id', stepId: step.id });
+    seen.add(step.id);
+  }
+
+  const ids = new Set(plan.steps.map((s) => s.id));
+
+  // Unknown + self dependencies. Edges that fail these are excluded from cycle
+  // detection below so a single bad ref doesn't masquerade as a cycle.
+  const indegree = new Map<string, number>(plan.steps.map((s) => [s.id, 0]));
+  const dependents = new Map<string, string[]>(plan.steps.map((s) => [s.id, []]));
+  for (const step of plan.steps) {
+    for (const dep of step.dependsOn ?? []) {
+      if (dep === step.id) {
+        errors.push({ type: 'self-dependency', stepId: step.id });
+        continue;
+      }
+      if (!ids.has(dep)) {
+        errors.push({ type: 'unknown-dependency', stepId: step.id, dependsOn: dep });
+        continue;
+      }
+      // Edge dep -> step: step depends on dep, so dep must run first.
+      indegree.set(step.id, (indegree.get(step.id) ?? 0) + 1);
+      dependents.get(dep)!.push(step.id);
+    }
+  }
+
+  // Kahn's algorithm: peel off zero-in-degree nodes. Anything left has a cycle.
+  const queue = plan.steps.filter((s) => (indegree.get(s.id) ?? 0) === 0).map((s) => s.id);
+  let processed = 0;
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    processed += 1;
+    for (const next of dependents.get(id) ?? []) {
+      const remaining = (indegree.get(next) ?? 0) - 1;
+      indegree.set(next, remaining);
+      if (remaining === 0) queue.push(next);
+    }
+  }
+  if (processed < plan.steps.length) {
+    const stuck = plan.steps.filter((s) => (indegree.get(s.id) ?? 0) > 0).map((s) => s.id);
+    errors.push({ type: 'cycle', stepIds: stuck });
+  }
+
+  return errors;
+}

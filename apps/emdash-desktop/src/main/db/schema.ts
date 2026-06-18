@@ -143,7 +143,7 @@ export const tasks = sqliteTable(
     workspaceId: text('workspace_id'),
     workspaceProviderData: text('workspace_provider_data'), // @deprecated — superseded by workspaces.data
     workspaceIntent: text('workspace_intent'), // JSON: { git: GitSetup; workspace: WorkspaceLocation }
-    type: text('type').notNull().default('task'), // 'task' | 'automation-run'
+    type: text('type').notNull().default('task'), // 'task' | 'automation-run' | 'orchestrator'
     automationRunId: text('automation_run_id'), // set when type = 'automation-run'; FK added after automationRuns is defined
   },
   (table) => ({
