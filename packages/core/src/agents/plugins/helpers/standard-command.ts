@@ -62,6 +62,14 @@ export type StandardCommandSpec = {
    * always rides the user's existing subscription/login — never an API key.
    */
   modelFlag?: string;
+  /**
+   * Flag for selecting a permission/interaction mode, e.g. '--permission-mode'. When set and
+   * `ctx.permissionMode` is a non-empty string, `<permissionModeFlag> <mode>` is appended. The
+   * mode is passed as a CLI flag to the local binary, so it always rides the user's
+   * subscription/login. A set permissionMode suppresses the auto-approve flag, since modes like
+   * `plan` are inherently non-auto-approving and the two flags would otherwise conflict.
+   */
+  permissionModeFlag?: string;
   /** List of singleton flags to deduplicate (keep first occurrence only). */
   deduplicateFlags?: string[];
   /** Validate a session ID before using it for resume (e.g. opencode needs 'ses' prefix). */
@@ -87,6 +95,12 @@ export function buildStandardCommand(ctx: CommandContext, spec: StandardCommandS
   // subscription/login; empty string means "let the agent use its own default".
   if (spec.modelFlag && ctx.model) {
     appendFlagValue(args, spec.modelFlag, ctx.model);
+  }
+
+  // Permission/interaction mode (e.g. claude's `--permission-mode plan`). Passed as a CLI
+  // flag to the local binary so it rides the user's subscription/login.
+  if (spec.permissionModeFlag && ctx.permissionMode) {
+    appendFlagValue(args, spec.permissionModeFlag, ctx.permissionMode);
   }
 
   // Session / resume logic.
@@ -128,8 +142,11 @@ export function buildStandardCommand(ctx: CommandContext, spec: StandardCommandS
     }
   }
 
-  // Auto-approve
-  const skipAutoApprove = spec.omitAutoApproveOnResume && ctx.isResuming;
+  // Auto-approve. A set permissionMode (e.g. `plan`) suppresses auto-approve, since the two
+  // flags are contradictory (plan mode never auto-applies edits).
+  const skipAutoApprove =
+    (spec.omitAutoApproveOnResume && ctx.isResuming) ||
+    (!!spec.permissionModeFlag && !!ctx.permissionMode);
   if (ctx.autoApprove && spec.autoApproveFlag && !skipAutoApprove) {
     args.push(...splitFlag(spec.autoApproveFlag));
   }

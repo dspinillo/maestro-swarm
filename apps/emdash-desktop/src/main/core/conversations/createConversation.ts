@@ -51,9 +51,15 @@ export async function createConversation(
     .limit(1);
 
   const config =
-    params.autoApprove === undefined && params.model === undefined
+    params.autoApprove === undefined &&
+    params.model === undefined &&
+    params.permissionMode === undefined
       ? undefined
-      : { autoApprove: params.autoApprove, model: params.model };
+      : {
+          autoApprove: params.autoApprove,
+          model: params.model,
+          permissionMode: params.permissionMode,
+        };
 
   const [row] = await database
     .insert(conversations)

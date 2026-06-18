@@ -14,8 +14,14 @@ import {
 } from '@renderer/lib/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@renderer/lib/ui/field';
 import { Switch } from '@renderer/lib/ui/switch';
+import {
+  type PermissionMode,
+  permissionModeToConfigValue,
+  supportsPlanMode,
+} from '@shared/core/agents/permission-modes';
 import { nextDefaultConversationTitle } from './conversation-title-utils';
 import { InlineModelSelector, useModelOptions } from './model-selector';
+import { PermissionModeSelector } from './permission-mode-selector';
 import { useEffectiveProvider } from './use-effective-provider';
 
 export const CreateConversationModal = observer(function CreateConversationModal({
@@ -37,10 +43,13 @@ export const CreateConversationModal = observer(function CreateConversationModal
   // Model selection — only shown for providers whose `models` capability is selectable.
   const modelOptions = useModelOptions(providerId);
   const [model, setModel] = useState<string | undefined>(undefined);
-  // Reset the choice when the agent changes so a stale model never leaks across providers.
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>('agent');
+  // Reset model/mode when the agent changes so stale, provider-specific choices never leak.
   useEffect(() => {
     setModel(undefined);
+    setPermissionMode('agent');
   }, [providerId]);
+  const planModeActive = permissionMode === 'plan';
 
   const titleProviderId = providerId ?? 'claude';
   const title = nextDefaultConversationTitle(
@@ -58,10 +67,11 @@ export const CreateConversationModal = observer(function CreateConversationModal
         projectId,
         taskId,
         id,
-        autoApprove: skipPermissions,
+        autoApprove: planModeActive ? false : skipPermissions,
         provider: providerId,
         title,
         model,
+        permissionMode: permissionModeToConfigValue(permissionMode),
       });
       onSuccess({ conversationId: id });
     } catch {
@@ -79,6 +89,8 @@ export const CreateConversationModal = observer(function CreateConversationModal
     taskId,
     skipPermissions,
     model,
+    permissionMode,
+    planModeActive,
   ]);
 
   return (
@@ -108,11 +120,27 @@ export const CreateConversationModal = observer(function CreateConversationModal
               />
             </Field>
           )}
+          {supportsPlanMode(providerId) && (
+            <Field>
+              <FieldLabel>Mode</FieldLabel>
+              <PermissionModeSelector
+                providerId={providerId}
+                value={permissionMode}
+                onChange={setPermissionMode}
+                triggerClassName="w-auto gap-2"
+              />
+            </Field>
+          )}
           <Field>
             <div className="flex items-center gap-2">
               <Switch
-                checked={skipPermissions}
-                disabled={!providerId || autoApproveDefaults.loading || autoApproveDefaults.saving}
+                checked={skipPermissions && !planModeActive}
+                disabled={
+                  !providerId ||
+                  planModeActive ||
+                  autoApproveDefaults.loading ||
+                  autoApproveDefaults.saving
+                }
                 onCheckedChange={(checked) => {
                   if (providerId) autoApproveDefaults.setDefault(providerId, checked);
                 }}

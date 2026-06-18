@@ -15,6 +15,7 @@ const v1Schema = z.object({
       autoApprove: z.boolean().optional(),
       initialPrompt: z.string().optional(),
       model: z.string().optional(),
+      permissionMode: z.string().optional(),
     })
     .optional(),
   initialStatus: taskLifecycleStatuses.optional(),

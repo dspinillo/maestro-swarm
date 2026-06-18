@@ -15,6 +15,12 @@ export type CommandContext = {
   providerSessionId?: string;
   isResuming?: boolean;
   model: string;
+  /**
+   * Permission/interaction mode for agents that support it (e.g. Claude Code's
+   * `--permission-mode plan`). Empty/undefined = the agent's default mode. The value
+   * is passed straight to the local CLI flag, so it always rides the user's subscription.
+   */
+  permissionMode?: string;
 };
 
 export type AgentCommand = {

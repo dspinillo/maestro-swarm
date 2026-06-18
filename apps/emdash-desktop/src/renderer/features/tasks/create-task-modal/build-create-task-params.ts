@@ -1,4 +1,5 @@
 import type { AgentProviderId } from '@shared/core/agents/agent-provider-registry';
+import { permissionModeToConfigValue } from '@shared/core/agents/permission-modes';
 import type { PullRequest } from '@shared/core/pull-requests/pull-requests';
 import type { TaskConfig } from '@shared/core/tasks/task-config';
 import type { TaskLifecycleStatus } from '@shared/core/tasks/tasks';
@@ -21,6 +22,7 @@ export function buildInitialConversation(
     initialPrompt: buildFinalPrompt(state.issueContext, state.prompt),
     autoApprove: getAutoApproveDefault(provider),
     model: state.model,
+    permissionMode: permissionModeToConfigValue(state.permissionMode),
   };
 }
 

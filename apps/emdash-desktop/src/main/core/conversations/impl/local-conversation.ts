@@ -147,6 +147,7 @@ export class LocalConversationProvider implements ConversationProvider {
         providerSessionId: conversation.providerSessionId ?? undefined,
         isResuming: agentSession.isResuming,
         model: conversation.model ?? '',
+        permissionMode: conversation.permissionMode ?? undefined,
       });
 
       const customEnv = providerConfig?.env ?? {};

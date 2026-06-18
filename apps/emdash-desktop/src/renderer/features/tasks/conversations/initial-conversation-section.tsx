@@ -11,6 +11,7 @@ import { Textarea } from '@renderer/lib/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/lib/ui/tooltip';
 import { cn } from '@renderer/utils/utils';
 import type { AgentProviderId } from '@shared/core/agents/agent-provider-registry';
+import { type PermissionMode } from '@shared/core/agents/permission-modes';
 import type { LinkedIssue } from '@shared/core/linked-issue';
 import { ProviderLogo } from '../components/issue-selector/issue-selector';
 import { appendInitialConversationText } from '../create-task-modal/initial-conversation-text';
@@ -18,6 +19,7 @@ import { usePromptFileDrop } from '../create-task-modal/use-prompt-file-drop';
 import { AddContextPopover } from './add-context-popover';
 import { buildIssueContextText, buildTaskContextActions } from './context-actions';
 import { InlineModelSelector } from './model-selector';
+import { PermissionModeSelector } from './permission-mode-selector';
 import { useEffectiveProvider } from './use-effective-provider';
 
 export type InitialConversationState = {
@@ -29,6 +31,9 @@ export type InitialConversationState = {
   /** Selected model id, or undefined for the agent's default. */
   model: string | undefined;
   setModel: (model: string | undefined) => void;
+  /** Permission/interaction mode ('agent' default, 'plan' for read-only planning). */
+  permissionMode: PermissionMode;
+  setPermissionMode: (mode: PermissionMode) => void;
   issueContext: string | null;
   setIssueContext: (ctx: string | null) => void;
   connectionId?: string;
@@ -42,6 +47,7 @@ export function useInitialConversationState(
   const { providerId, setProviderOverride } = useEffectiveProvider(connectionId, initialProvider);
   const [prompt, setPrompt] = useState('');
   const [model, setModel] = useState<string | undefined>(undefined);
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>('agent');
   const [issueContext, setIssueContext] = useState<string | null>(null);
 
   const [prevProjectId, setPrevProjectId] = useState(projectId);
@@ -50,14 +56,16 @@ export function useInitialConversationState(
     setProviderOverride(null);
     setPrompt('');
     setModel(undefined);
+    setPermissionMode('agent');
     setIssueContext(null);
   }
 
-  // Drop a stale model whenever the agent changes (model ids are provider-specific).
+  // Drop a stale model/mode whenever the agent changes (both are provider-specific).
   const [prevProvider, setPrevProvider] = useState(providerId);
   if (providerId !== prevProvider) {
     setPrevProvider(providerId);
     setModel(undefined);
+    setPermissionMode('agent');
   }
 
   return {
@@ -68,6 +76,8 @@ export function useInitialConversationState(
     setPrompt,
     model,
     setModel,
+    permissionMode,
+    setPermissionMode,
     issueContext,
     setIssueContext,
     connectionId,
@@ -149,6 +159,12 @@ export function InitialConversationField({
               onChange={state.setModel}
               triggerClassName="h-6 w-fit gap-1 border-0 px-1 text-xs text-foreground-muted"
             />
+            <PermissionModeSelector
+              providerId={state.provider}
+              value={state.permissionMode}
+              onChange={state.setPermissionMode}
+              triggerClassName="h-6 w-fit gap-1 border-0 px-1 text-xs text-foreground-muted"
+            />
           </div>
           <div className="flex items-center gap-2">
             <AddContextPopover
@@ -167,14 +183,18 @@ export function InitialConversationField({
                   variant="ghost"
                   size="icon-xs"
                   onClick={handleToggleAutoApprove}
-                  disabled={!state.provider}
-                  data-active={autoApprove || undefined}
+                  disabled={!state.provider || state.permissionMode === 'plan'}
+                  data-active={(autoApprove && state.permissionMode !== 'plan') || undefined}
                   className="transition-colors data-active:bg-background-destructive data-active:text-foreground-destructive"
                 >
                   <CheckCheckIcon className="size-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Auto approve</TooltipContent>
+              <TooltipContent>
+                {state.permissionMode === 'plan'
+                  ? 'Auto approve (off in Plan mode)'
+                  : 'Auto approve'}
+              </TooltipContent>
             </Tooltip>
           </div>
         </div>

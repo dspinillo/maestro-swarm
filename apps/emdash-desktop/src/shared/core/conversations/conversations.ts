@@ -14,6 +14,8 @@ export type Conversation = {
   autoApprove?: boolean;
   /** Selected model id passed to the agent CLI (e.g. 'opus'); undefined = agent default. */
   model?: string;
+  /** Permission/interaction mode (e.g. 'plan'); undefined = the agent's default mode. */
+  permissionMode?: string;
   /** Provider-native session id captured at runtime for per-chat resume. */
   providerSessionId?: string;
   isInitialConversation: boolean | null;
@@ -34,6 +36,7 @@ export type CreateConversationParams = {
   title: string;
   autoApprove?: boolean;
   model?: string;
+  permissionMode?: string;
   isInitialConversation?: boolean;
   initialSize?: { cols: number; rows: number };
   initialPrompt?: string;

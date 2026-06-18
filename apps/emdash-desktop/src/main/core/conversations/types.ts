@@ -17,6 +17,8 @@ export type ConversationConfig = {
   autoApprove?: boolean;
   /** Selected model id passed to the agent CLI (e.g. 'opus'); undefined = agent default. */
   model?: string;
+  /** Permission/interaction mode (e.g. 'plan'); undefined = the agent's default mode. */
+  permissionMode?: string;
   /** Provider-native session id (e.g. Codex rollout UUID) used when resuming. */
   providerSessionId?: string;
 };

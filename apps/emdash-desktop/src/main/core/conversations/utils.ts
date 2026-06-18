@@ -16,6 +16,7 @@ export function mapConversationRowToConversation(
     providerId: row.provider as AgentProviderId,
     autoApprove: config.autoApprove,
     model: config.model,
+    permissionMode: config.permissionMode,
     providerSessionId: config.providerSessionId,
     resume: resume,
     lastInteractedAt: row.lastInteractedAt ?? null,

@@ -120,6 +120,7 @@ export const provider = registerPluginBehavior(plugin, {
         resumeFlag: '--resume',
         sessionIdFlag: '--session-id',
         modelFlag: '--model',
+        permissionModeFlag: '--permission-mode',
       }),
   },
   hooks: buildClaudeHookConfig(),

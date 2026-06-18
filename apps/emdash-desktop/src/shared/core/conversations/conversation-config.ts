@@ -11,6 +11,11 @@ const conversationConfigV0Schema = z.object({
   autoApprove: z.boolean().optional(),
   /** Selected model id for the agent (e.g. 'opus'); empty/undefined = agent default. */
   model: z.string().optional(),
+  /**
+   * Permission/interaction mode for agents that support it (e.g. 'plan' → Claude Code's
+   * `--permission-mode plan`); undefined = the agent's default ("Agent") mode.
+   */
+  permissionMode: z.string().optional(),
   /** Provider-native session id (e.g. Droid UUID) for resuming the correct chat. */
   providerSessionId: z.string().optional(),
   /** Initial prompt to deliver on the first spawn; cleared from config after the session starts. */

@@ -95,6 +95,7 @@ export async function prepareCreateTask(
     if (ic.autoApprove !== undefined) configObj.autoApprove = ic.autoApprove;
     if (ic.initialPrompt?.trim()) configObj.initialPrompt = ic.initialPrompt.trim();
     if (ic.model) configObj.model = ic.model;
+    if (ic.permissionMode) configObj.permissionMode = ic.permissionMode;
     const config = Object.keys(configObj).length > 0 ? configObj : undefined;
     convInsert = {
       id: ic.id,
