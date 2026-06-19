@@ -35,11 +35,28 @@ Branch `claude-exploration` (worktree `/Users/dhiego/maestro-swarm-claude`).
     `unwatch` no unmount), `transcript-view.tsx` (auto-scroll), `transcript-message.tsx`
     (markdown, thinking colapsável, cards de tool).
 
-### Próximo passo ao retomar (Track 2 passo 3 — PRECISA DO APP ABERTO)
+- `aee5ff8ea` **Track 2 passo 3 — composer (chat é a interface PRINCIPAL)**. Decisão do usuário:
+  "o chat precisa ser a fonte principal de comunicação, igual Cursor/ChatGPT/Claude web — não
+  quero experiência de terminal". O composer escreve no PTY do agente via `rpc.pty.sendInput`:
+  - `transcript-composer.tsx` — textarea auto-grow, Enter envia / Shift+Enter quebra linha.
+    Multiline enviado via **bracketed-paste** (`ESC[200~ … ESC[201~`) + `\r` pra newline não
+    submeter cedo. Botão **Stop** manda `ESC` (interrompe o Claude) quando `working`. ESC/CR via
+    `String.fromCharCode(27)`/`'\r'` (NÃO usar `\xNN` literal no Write — vira byte cru no source).
+  - `transcript-view.tsx` — bolhas otimistas (aparecem na hora, reconciliadas com o turn real do
+    transcript por texto); composer fixo embaixo. Props vêm do painel: `sessionId`, `ready`
+    (`activeSession.status==='ready' && pty`), `working` (`activeConversation.status==='working'`).
+  - O PTY é criado pelo ConversationManagerStore (independe do PtyPane montar), então o input
+    funciona com o terminal escondido.
+
+### Próximo passo ao retomar (Track 2 passo 4 — VALIDAR NO APP + polir visual)
 `cd /Users/dhiego/maestro-swarm-claude/apps/emdash-desktop && pnpm run dev`. Abrir um workspace
-Claude, conferir o tail ao vivo, e **iterar o visual**: styling das bolhas, cards de tool-call,
-code blocks, empty states. Opcional: wire de um composer/input no modo chat (hoje o input é só
-no terminal — pra mandar mensagem, alterna pra Terminal). Decidir Codex (A/B) depois.
+Claude e **validar o comportamento ao vivo** (só dá pra confirmar com app rodando):
+1. Enter no composer SUBMETE pro Claude? (bracketed-paste + CR). Testar mensagem multiline.
+2. Botão Stop (ESC) interrompe mesmo?
+3. `working` reflete o estado real do agente? (botão vira Stop enquanto responde).
+4. Tail ao vivo aparece sem lag perceptível; bolha otimista some quando o turn real chega.
+Depois: **polir o visual** (styling bolhas, cards de tool-call, code blocks, empty states).
+Decidir Codex (A/B) depois.
 
 ---
 
