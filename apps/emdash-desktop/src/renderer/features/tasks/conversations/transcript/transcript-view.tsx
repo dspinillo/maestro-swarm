@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TranscriptMessage } from '@shared/core/conversations/transcript/transcript-entry';
 import { TranscriptComposer } from './transcript-composer';
 import { TranscriptMessageView } from './transcript-message';
+import { TranscriptThinking } from './transcript-thinking';
 import { useTranscript } from './use-transcript';
 
 interface TranscriptViewProps {
@@ -37,8 +38,28 @@ let pendingSeq = 0;
 export function TranscriptView({ conversationId, sessionId, ready, working }: TranscriptViewProps) {
   const { messages, available, loading } = useTranscript(conversationId);
   const [pending, setPending] = useState<PendingMessage[]>([]);
+  // Immediate feedback: show the thinking indicator the instant we send, before
+  // the agent's `working` status (driven by a hook) catches up.
+  const [justSent, setJustSent] = useState(false);
+  const justSentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedToBottom = useRef(true);
+
+  useEffect(() => () => {
+    if (justSentTimerRef.current) clearTimeout(justSentTimerRef.current);
+  }, []);
+
+  // Once the agent is officially working, that signal owns the indicator.
+  useEffect(() => {
+    if (working) setJustSent(false);
+  }, [working]);
+
+  // A fresh assistant reply means the turn produced output — stop the indicator.
+  useEffect(() => {
+    if (messages[messages.length - 1]?.role === 'assistant') setJustSent(false);
+  }, [messages]);
+
+  const showThinking = working || justSent;
 
   // Drop optimistic bubbles once the real user turn shows up in the transcript.
   useEffect(() => {
@@ -53,6 +74,7 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
   // Clear optimistic state when switching conversations.
   useEffect(() => {
     setPending([]);
+    setJustSent(false);
     pinnedToBottom.current = true;
   }, [conversationId]);
 
@@ -65,10 +87,14 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el && pinnedToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, pending]);
+  }, [messages, pending, showThinking]);
 
   const handleSubmit = (text: string) => {
     setPending((prev) => [...prev, { id: `pending-${pendingSeq++}`, text }]);
+    setJustSent(true);
+    if (justSentTimerRef.current) clearTimeout(justSentTimerRef.current);
+    // Safety net: if the agent never reports working (e.g. it errors), don't spin forever.
+    justSentTimerRef.current = setTimeout(() => setJustSent(false), 15000);
     pinnedToBottom.current = true;
   };
 
@@ -94,7 +120,7 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
         Loading conversation…
       </div>
     );
-  } else if (messages.length === 0 && pending.length === 0) {
+  } else if (messages.length === 0 && pending.length === 0 && !showThinking) {
     body = (
       <div className="flex h-full items-center justify-center text-sm text-foreground-muted">
         Send a message to get started.
@@ -113,6 +139,7 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
             </div>
           </div>
         ))}
+        {showThinking ? <TranscriptThinking /> : null}
       </div>
     );
   }

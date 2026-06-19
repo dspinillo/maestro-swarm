@@ -990,3 +990,31 @@
     pointer-events: auto !important;
   }
 }
+
+@layer components {
+  /* Animated gradient sweep over text — the "agent is thinking" indicator. */
+  .shimmer-text {
+    background: linear-gradient(
+      90deg,
+      var(--color-foreground-muted) 0%,
+      var(--color-foreground-muted) 40%,
+      var(--color-foreground) 50%,
+      var(--color-foreground-muted) 60%,
+      var(--color-foreground-muted) 100%
+    );
+    background-size: 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: shimmer-text-move 2.2s linear infinite;
+  }
+
+  @keyframes shimmer-text-move {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
