@@ -23,9 +23,12 @@ const TOOL_ACTIVITY_LABELS: Record<string, string> = {
   Read: 'Read file',
   Write: 'Wrote file',
   Edit: 'Edited file',
-  Grep: 'Searched',
+  Grep: 'Searched text',
   Glob: 'Searched files',
-  WebFetch: 'Fetched URL',
+  LS: 'Listed directory',
+  MultiEdit: 'Edited file',
+  Task: 'Ran task',
+  WebFetch: 'Fetched page',
   WebSearch: 'Searched web',
 };
 
@@ -36,7 +39,15 @@ export function summarizeToolInput(block: TranscriptToolUseBlock): string {
   if (!input || typeof input !== 'object') return '';
   const i = input as Record<string, unknown>;
   const pick =
-    i.command ?? i.cmd ?? i.file_path ?? i.path ?? i.pattern ?? i.query ?? i.url ?? i.description;
+    i.command ??
+    i.cmd ??
+    i.file_path ??
+    i.path ??
+    i.pattern ??
+    i.query ??
+    i.url ??
+    i.description ??
+    i.workdir;
   if (typeof pick === 'string') return pick;
   try {
     return JSON.stringify(input);
