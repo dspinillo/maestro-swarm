@@ -13,7 +13,8 @@ function summarizeToolInput(block: TranscriptToolUseBlock): string {
   const input = block.input;
   if (!input || typeof input !== 'object') return '';
   const i = input as Record<string, unknown>;
-  const pick = i.command ?? i.file_path ?? i.path ?? i.pattern ?? i.query ?? i.url ?? i.description;
+  const pick =
+    i.command ?? i.cmd ?? i.file_path ?? i.path ?? i.pattern ?? i.query ?? i.url ?? i.description;
   if (typeof pick === 'string') return pick;
   try {
     return JSON.stringify(input);

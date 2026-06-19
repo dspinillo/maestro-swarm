@@ -6,12 +6,8 @@ import { events } from '@main/lib/events';
 import { log } from '@main/lib/logger';
 import type { TranscriptMessage } from '@shared/core/conversations/transcript/transcript-entry';
 import { transcriptAppendedChannel } from '@shared/core/conversations/transcript/transcript-events';
-import { locateTranscript } from './locate-transcript';
+import { type TranscriptReader, getTranscriptReader } from './registry';
 import { TranscriptTailer, readTranscriptChunk } from './read-transcript';
-
-// Only Claude Code writes the JSONL transcript format we parse. Other providers
-// have no transcript, so the chat view falls back to the terminal for them.
-const TRANSCRIPT_PROVIDER = 'claude';
 
 // How often to re-check for a transcript file that does not exist yet (a session
 // may not have flushed its first line the instant it spawns), and the safety
@@ -26,9 +22,11 @@ export interface TranscriptSnapshot {
 }
 
 interface ResolvedConversation {
+  provider: string;
+  reader: TranscriptReader;
   /** Set once Emdash has captured the session id from a hook; may be undefined early. */
   sessionId?: string;
-  /** Worktree path — Claude's cwd, used to locate the transcript before the hook fires. */
+  /** Worktree path — the agent's cwd, used to locate the transcript by workspace. */
   cwd?: string;
 }
 
@@ -46,8 +44,14 @@ async function resolveConversation(conversationId: string): Promise<ResolvedConv
     .limit(1);
 
   if (!row) return null;
-  if (row.provider !== TRANSCRIPT_PROVIDER) return null;
-  return { sessionId: row.config?.providerSessionId, cwd: row.cwd ?? undefined };
+  const reader = getTranscriptReader(row.provider);
+  if (!reader || !row.provider) return null;
+  return {
+    provider: row.provider,
+    reader,
+    sessionId: row.config?.providerSessionId,
+    cwd: row.cwd ?? undefined,
+  };
 }
 
 /** One-shot read of the full transcript for a conversation (no watching). */
@@ -55,14 +59,19 @@ export async function getTranscriptSnapshot(conversationId: string): Promise<Tra
   const resolved = await resolveConversation(conversationId);
   if (!resolved) return { available: false, sessionId: null, messages: [] };
 
-  const filePath = await locateTranscript({ sessionId: resolved.sessionId, cwd: resolved.cwd });
-  if (!filePath) return { available: true, sessionId: resolved.sessionId ?? null, messages: [] };
+  const filePath = await resolved.reader.locate({
+    sessionId: resolved.sessionId,
+    cwd: resolved.cwd,
+  });
+  const sessionId = resolved.sessionId ?? null;
+  if (!filePath) return { available: true, sessionId, messages: [] };
 
-  const chunk = await readTranscriptChunk(filePath, 0);
-  return { available: true, sessionId: resolved.sessionId ?? null, messages: chunk.messages };
+  const chunk = await readTranscriptChunk(filePath, 0, resolved.reader.parse);
+  return { available: true, sessionId, messages: chunk.messages };
 }
 
 interface WatchState {
+  reader: TranscriptReader;
   sessionId?: string;
   cwd?: string;
   tailer: TranscriptTailer | null;
@@ -93,8 +102,7 @@ async function flush(conversationId: string, state: WatchState): Promise<void> {
   }
 }
 
-function attachFileWatch(conversationId: string, state: WatchState, filePath: string): void {
-  state.tailer = new TranscriptTailer(filePath);
+function attachWatchTimers(conversationId: string, state: WatchState, filePath: string): void {
   try {
     state.fsWatcher = fsWatch(filePath, () => void flush(conversationId, state));
   } catch (err) {
@@ -104,24 +112,26 @@ function attachFileWatch(conversationId: string, state: WatchState, filePath: st
   state.pollTimer = setInterval(() => void flush(conversationId, state), SAFETY_POLL_MS);
 }
 
+// Used only when the file did not exist at start: poll for it, then tail from the
+// beginning (the renderer's snapshot was empty, so emitting everything is correct).
 async function tryLocate(conversationId: string, state: WatchState): Promise<void> {
   if (state.stopped) return;
-  const filePath = await locateTranscript({ sessionId: state.sessionId, cwd: state.cwd });
+  const filePath = await state.reader.locate({ sessionId: state.sessionId, cwd: state.cwd });
   if (state.stopped) return;
   if (!filePath) {
     state.locateTimer = setTimeout(() => void tryLocate(conversationId, state), LOCATE_RETRY_MS);
     return;
   }
-  attachFileWatch(conversationId, state, filePath);
-  // Pick up anything written before the snapshot was returned, plus future appends.
+  state.tailer = new TranscriptTailer(filePath, state.reader.parse, 0);
+  attachWatchTimers(conversationId, state, filePath);
   await flush(conversationId, state);
 }
 
 /**
  * Start (or restart) watching a conversation's transcript and return the current
  * full snapshot. Subsequent appends are pushed over `transcriptAppendedChannel`.
- * The returned snapshot and the first delta may overlap; the renderer dedupes by
- * `uuid`, so this is safe.
+ * The watcher's tailer is seeded at the snapshot's end offset, so snapshot and
+ * deltas never overlap.
  */
 export async function startTranscriptWatch(conversationId: string): Promise<TranscriptSnapshot> {
   stopTranscriptWatch(conversationId);
@@ -130,6 +140,7 @@ export async function startTranscriptWatch(conversationId: string): Promise<Tran
   if (!resolved) return { available: false, sessionId: null, messages: [] };
 
   const state: WatchState = {
+    reader: resolved.reader,
     sessionId: resolved.sessionId,
     cwd: resolved.cwd,
     tailer: null,
@@ -141,9 +152,23 @@ export async function startTranscriptWatch(conversationId: string): Promise<Tran
   };
   watchers.set(conversationId, state);
 
-  const snapshot = await getTranscriptSnapshot(conversationId);
-  if (!state.stopped) void tryLocate(conversationId, state);
-  return snapshot;
+  const sessionId = resolved.sessionId ?? null;
+  const filePath = await resolved.reader.locate({
+    sessionId: resolved.sessionId,
+    cwd: resolved.cwd,
+  });
+  if (state.stopped) return { available: true, sessionId, messages: [] };
+
+  if (!filePath) {
+    // No transcript yet — start polling for it; snapshot is empty.
+    void tryLocate(conversationId, state);
+    return { available: true, sessionId, messages: [] };
+  }
+
+  const chunk = await readTranscriptChunk(filePath, 0, resolved.reader.parse);
+  state.tailer = new TranscriptTailer(filePath, resolved.reader.parse, chunk.offset);
+  attachWatchTimers(conversationId, state, filePath);
+  return { available: true, sessionId, messages: chunk.messages };
 }
 
 export function stopTranscriptWatch(conversationId: string): void {

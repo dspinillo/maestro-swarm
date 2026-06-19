@@ -16,6 +16,7 @@ import { PaneSizingProvider } from '@renderer/lib/pty/pane-sizing-context';
 import { PtyPane } from '@renderer/lib/pty/pty-pane';
 import { TerminalSearchOverlay } from '@renderer/lib/pty/terminal-search-overlay';
 import { useTerminalSearch } from '@renderer/lib/pty/use-terminal-search';
+import { supportsTranscriptChat } from '@shared/core/conversations/transcript/providers';
 import { ContextBar } from './context-bar';
 import type { ConversationStore } from './conversation-manager';
 import { TranscriptView } from './transcript/transcript-view';
@@ -52,7 +53,7 @@ export const ConversationsPanel = observer(function ConversationsPanel() {
   // Chat-first view, read from the Claude transcript JSONL; the terminal stays
   // available behind a toggle. Only Claude conversations have a transcript.
   const activeConversationId = activeConversation?.data.id ?? null;
-  const chatAvailable = activeConversation?.data.providerId === 'claude';
+  const chatAvailable = supportsTranscriptChat(activeConversation?.data.providerId);
   const [viewMode, setViewMode] = useState<ConversationViewMode>('chat');
   useEffect(() => {
     setViewMode(chatAvailable ? 'chat' : 'terminal');

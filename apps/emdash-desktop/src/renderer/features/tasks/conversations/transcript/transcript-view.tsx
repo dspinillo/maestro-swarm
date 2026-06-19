@@ -111,7 +111,7 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
   if (!available && !loading) {
     body = (
       <div className="flex h-full items-center justify-center px-6 text-center text-sm text-foreground-muted">
-        Chat view is available for Claude conversations. Use the Terminal tab for this agent.
+        Chat view isn’t available for this agent yet. Use the Terminal tab.
       </div>
     );
   } else if (loading && messages.length === 0 && pending.length === 0) {
