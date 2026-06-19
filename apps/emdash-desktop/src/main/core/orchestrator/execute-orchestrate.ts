@@ -14,8 +14,28 @@ import {
   withDerivedStatus,
 } from '@shared/core/orchestrator/plan-reducer';
 import type { WorkspaceConfig } from '@shared/core/workspaces/workspace-config';
+import type { SpawnChildTaskError } from '@main/core/tasks/operations/spawnChildTask';
 import { err, ok, type Result } from '@shared/lib/result';
 import { getOrchestratorTask, saveOrchestratorPlan } from './plan-store';
+
+/** Turn a spawn failure into a short reason the plan panel can show on the step. */
+function describeSpawnError(error: SpawnChildTaskError): string {
+  switch (error.stage) {
+    case 'project':
+      return 'Project could not be opened.';
+    case 'prepare':
+      return `Could not prepare the workspace (${error.error.type}).`;
+    case 'launch':
+      // missing-workspace / no-intent here almost always mean the repo has no
+      // initial commit, so git can't create a worktree/branch for the child.
+      if (error.errorType === 'missing-workspace' || error.errorType === 'no-intent') {
+        return 'Could not create a worktree — does the repository have an initial commit?';
+      }
+      return error.message ?? `Workspace provisioning failed (${error.errorType}).`;
+    case 'conversation':
+      return `Agent could not be started: ${error.message}`;
+  }
+}
 
 export type ExecuteOrchestrateError =
   | { type: 'task-not-found' }
@@ -102,7 +122,7 @@ async function dispatchStep(
       stepId: step.id,
       error: spawned.error,
     });
-    const next = setStepStatus(plan, step.id, 'failed');
+    const next = setStepStatus(plan, step.id, 'failed', describeSpawnError(spawned.error));
     saveOrchestratorPlan(taskId, projectId, next);
     return next;
   }

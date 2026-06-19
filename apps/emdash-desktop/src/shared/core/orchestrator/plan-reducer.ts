@@ -19,16 +19,18 @@ export function markStepRunning(
   stepId: string,
   childTaskId: string
 ): OrchestratorPlan {
-  return updateStep(plan, stepId, (s) => ({ ...s, status: 'running', childTaskId }));
+  // Clear any stale error from a prior failed attempt when (re)dispatching.
+  return updateStep(plan, stepId, (s) => ({ ...s, status: 'running', childTaskId, error: undefined }));
 }
 
-/** Set an explicit status on a step (e.g. 'skipped'). */
+/** Set an explicit status on a step (e.g. 'skipped'), optionally with a failure reason. */
 export function setStepStatus(
   plan: OrchestratorPlan,
   stepId: string,
-  status: OrchestratorStepStatus
+  status: OrchestratorStepStatus,
+  error?: string
 ): OrchestratorPlan {
-  return updateStep(plan, stepId, (s) => ({ ...s, status }));
+  return updateStep(plan, stepId, (s) => ({ ...s, status, error: status === 'failed' ? error : undefined }));
 }
 
 /**

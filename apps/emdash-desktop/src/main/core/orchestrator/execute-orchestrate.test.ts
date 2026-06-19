@@ -87,7 +87,7 @@ describe('executeOrchestrate', () => {
   it('marks a step failed when its child fails to spawn', async () => {
     vi.mocked(spawnChildTask).mockResolvedValue({
       success: false,
-      error: { stage: 'launch', message: 'boom' },
+      error: { stage: 'launch', errorType: 'setup-failed', message: 'boom' },
     });
     vi.mocked(getOrchestratorTask).mockReturnValue({
       ...TASK,
@@ -100,6 +100,7 @@ describe('executeOrchestrate', () => {
 
     const finalPlan = result.success ? result.data : null;
     expect(finalPlan?.steps[0].status).toBe('failed');
+    expect(finalPlan?.steps[0].error).toBe('boom');
     expect(finalPlan?.status).toBe('failed');
   });
 

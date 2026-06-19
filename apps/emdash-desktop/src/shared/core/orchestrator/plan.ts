@@ -28,6 +28,8 @@ export const orchestratorStepSchema = z.object({
   /** Child task spawned for this step; set once dispatched. */
   childTaskId: z.string().optional(),
   status: orchestratorStepStatusSchema,
+  /** Human-readable reason a step failed; set when status becomes 'failed'. */
+  error: z.string().optional(),
 });
 export type OrchestratorStep = z.infer<typeof orchestratorStepSchema>;
 

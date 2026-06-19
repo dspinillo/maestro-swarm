@@ -13,12 +13,21 @@ import {
 } from '@renderer/features/tasks/task-view-context';
 import { panelDragStore } from '@renderer/lib/layout/panel-drag-store';
 import { ResizablePanel, ResizablePanelGroup } from '@renderer/lib/ui/resizable';
+import { isOrchestratorTask } from '@shared/core/tasks/tasks';
+import { OrchestratorPlanPanel } from './orchestrator/orchestrator-plan-panel';
 import { DraggableResizeHandle, TaskMainColumn } from './view/task-main-column';
 import { TaskSidebar } from './view/task-sidebar';
 
 export const TaskMainPanel = observer(function TaskMainPanel() {
   const { projectId, taskId } = useTaskViewContext();
   const taskStore = getTaskStore(projectId, taskId);
+
+  // Orchestrator tasks own no worktree — they coordinate child tasks, so they
+  // render the plan/approval panel instead of the normal workspace flow.
+  if (taskStore?.data && isOrchestratorTask(taskStore.data)) {
+    return <OrchestratorPlanPanel projectId={projectId} taskId={taskId} />;
+  }
+
   const kind = taskViewKind(taskStore, projectId);
 
   if (kind === 'creating') {

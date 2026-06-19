@@ -1,3 +1,4 @@
+import { Network } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { TaskSidebarTrailingSlot } from '@renderer/features/sidebar/task-sidebar-agent-status';
 import { TaskContextMenu } from '@renderer/features/tasks/components/task-context-menu';
@@ -17,6 +18,7 @@ import {
 import { useShowModal } from '@renderer/lib/modal/modal-provider';
 import { cn } from '@renderer/utils/utils';
 import { selectCurrentPr } from '@shared/core/pull-requests/pull-requests';
+import { isOrchestratorTask } from '@shared/core/tasks/tasks';
 import { PrBadge } from '../../lib/components/pr-badge';
 import { useAppSettingsKey } from '../settings/use-app-settings-key';
 import { SidebarMenuAction, SidebarMenuRow } from './sidebar-primitives';
@@ -111,8 +113,11 @@ export const SidebarTaskItem = observer(function SidebarTaskItem({
       >
         <SidebarMenuAction
           aria-label={`Open task ${taskName || 'task'}`}
-          className="gap-1 overflow-hidden"
+          className="gap-1.5 overflow-hidden"
         >
+          {isOrchestratorTask(task.data) && (
+            <Network className="h-3.5 w-3.5 shrink-0 text-foreground-muted" />
+          )}
           <span
             className={cn(
               'min-w-0 truncate text-left transition-colors',

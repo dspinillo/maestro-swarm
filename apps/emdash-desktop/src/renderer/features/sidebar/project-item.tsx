@@ -4,6 +4,7 @@ import {
   FolderClosed,
   FolderInput,
   Loader2,
+  Network,
   Plus,
   RotateCcw,
   Trash2,
@@ -63,6 +64,7 @@ export const SidebarProjectItem = observer(function SidebarProjectItem({
   const { params: projectParams } = useParams('project');
   const { params: taskParams } = useParams('task');
   const showCreateTaskModal = useShowModal('taskModal');
+  const showCreateOrchestratorModal = useShowModal('orchestratorModal');
   const showChangeConnectionModal = useShowModal('changeProjectConnectionModal');
   const confirmDeleteProject = useConfirmDeleteProject();
 
@@ -206,6 +208,14 @@ export const SidebarProjectItem = observer(function SidebarProjectItem({
         </SidebarMenuRow>
       </ContextMenuTrigger>
       <ContextMenuContent>
+        <ContextMenuItem
+          disabled={project.state === 'unregistered'}
+          onClick={() => showCreateOrchestratorModal({ projectId })}
+        >
+          <Network className="size-4" />
+          New Orchestrator
+        </ContextMenuItem>
+        <ContextMenuSeparator />
         {sshConnectionId && (
           <>
             <ContextMenuItem

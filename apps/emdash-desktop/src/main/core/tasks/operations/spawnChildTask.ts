@@ -62,7 +62,7 @@ export type SpawnChildTaskParams = {
 export type SpawnChildTaskError =
   | { stage: 'project'; type: 'project_not_found' }
   | { stage: 'prepare'; error: CreateTaskError }
-  | { stage: 'launch'; message?: string }
+  | { stage: 'launch'; errorType: string; message?: string }
   | { stage: 'conversation'; message: string };
 
 /**
@@ -112,7 +112,7 @@ export async function spawnChildTask(
   const provision = await taskService.launch(taskId);
   if (!provision.success) {
     const message = provision.error.type === 'setup-failed' ? provision.error.message : undefined;
-    return err({ stage: 'launch', message });
+    return err({ stage: 'launch', errorType: provision.error.type, message });
   }
 
   await params.hooks?.onBeforeConversation?.();
