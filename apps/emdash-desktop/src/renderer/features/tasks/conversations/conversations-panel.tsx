@@ -158,7 +158,12 @@ export const ConversationsPanel = observer(function ConversationsPanel() {
                 ) : null}
                 {effectiveMode === 'chat' ? (
                   <div className="absolute inset-0">
-                    <TranscriptView conversationId={activeConversationId} />
+                    <TranscriptView
+                      conversationId={activeConversationId}
+                      sessionId={activeSessionId}
+                      ready={Boolean(activeSession?.status === 'ready' && activeSession.pty)}
+                      working={activeConversation?.status === 'working'}
+                    />
                   </div>
                 ) : null}
               </div>
