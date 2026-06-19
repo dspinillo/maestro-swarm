@@ -346,6 +346,7 @@ pnpm run test
 - [Renderer architecture](agents/architecture/renderer.md)
 - [Shared modules](agents/architecture/shared.md)
 - [Testing workflow](agents/workflows/testing.md)
+- [Transcript chat (Track 2)](agents/workflows/transcript-chat.md)
 - [Worktrees workflow](agents/workflows/worktrees.md)
 - [Remote development workflow](agents/workflows/remote-development.md)
 - [Provider integration](agents/integrations/providers.md)
