@@ -92,6 +92,77 @@ describe('parseTranscriptLine', () => {
     ]);
   });
 
+  it('preserves tool_use id and tool_result toolUseId through parsing', () => {
+    const useLine = JSON.stringify({
+      type: 'assistant',
+      uuid: 'a-use',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'toolu_abc123', name: 'Read', input: { file_path: 'x.ts' } }],
+      },
+    });
+    const resultLine = JSON.stringify({
+      type: 'user',
+      uuid: 'u-res',
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'toolu_abc123',
+            content: 'file contents',
+            is_error: false,
+          },
+        ],
+      },
+    });
+    expect(parseTranscriptLine(useLine)?.blocks[0]).toMatchObject({ id: 'toolu_abc123' });
+    expect(parseTranscriptLine(resultLine)?.blocks[0]).toMatchObject({
+      toolUseId: 'toolu_abc123',
+      text: 'file contents',
+    });
+  });
+
+  it('keeps tool_result lines with empty output without breaking the model', () => {
+    const line = JSON.stringify({
+      type: 'user',
+      uuid: 'r-empty',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 't-empty', content: '', is_error: false }],
+      },
+    });
+    expect(parseTranscriptLine(line)).toEqual({
+      uuid: 'r-empty',
+      role: 'user',
+      timestamp: null,
+      blocks: [{ type: 'tool_result', toolUseId: 't-empty', text: '', isError: false }],
+    });
+  });
+
+  it('marks tool_result errors from is_error', () => {
+    const line = JSON.stringify({
+      type: 'user',
+      uuid: 'r-err',
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 't-err',
+            content: 'command failed',
+            is_error: true,
+          },
+        ],
+      },
+    });
+    expect(parseTranscriptLine(line)?.blocks[0]).toMatchObject({
+      toolUseId: 't-err',
+      text: 'command failed',
+      isError: true,
+    });
+  });
+
   it('parses tool_result with string and array content, including errors', () => {
     const strResult = JSON.stringify({
       type: 'user',
@@ -168,5 +239,46 @@ describe('parseTranscript', () => {
     const msgs = parseTranscript(blob);
     expect(msgs.map((m) => m.uuid)).toEqual(['u1', 'a1', 'r1', 'a2']);
     expect(msgs[3]?.blocks).toEqual([{ type: 'text', text: 'all done' }]);
+  });
+
+  it('preserves tool ids when pairing tool_use and tool_result in order', () => {
+    const blob = jsonl(
+      {
+        type: 'assistant',
+        uuid: 'a1',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'tool_use', id: 'id-1', name: 'Bash', input: { command: 'echo a' } },
+            { type: 'tool_use', id: 'id-2', name: 'Read', input: { file_path: 'b.ts' } },
+          ],
+        },
+      },
+      {
+        type: 'user',
+        uuid: 'r1',
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'id-1', content: 'a\n', is_error: false }],
+        },
+      },
+      {
+        type: 'user',
+        uuid: 'r2',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'tool_result', tool_use_id: 'id-2', content: 'export {}', is_error: false },
+          ],
+        },
+      }
+    );
+    const msgs = parseTranscript(blob);
+    expect(msgs[0]?.blocks.map((b) => (b.type === 'tool_use' ? b.id : null))).toEqual([
+      'id-1',
+      'id-2',
+    ]);
+    expect(msgs[1]?.blocks[0]).toMatchObject({ toolUseId: 'id-1' });
+    expect(msgs[2]?.blocks[0]).toMatchObject({ toolUseId: 'id-2' });
   });
 });

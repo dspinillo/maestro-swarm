@@ -53,6 +53,15 @@ describe('parseCodexLine', () => {
         })
       )
     ).toBeNull();
+    expect(
+      parseCodexLine(
+        responseItem({
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'input_text', text: '<permissions instructions>Always ask</permissions instructions>' }],
+        })
+      )
+    ).toBeNull();
   });
 
   it('parses a function_call into a tool_use with parsed arguments', () => {
@@ -67,6 +76,46 @@ describe('parseCodexLine', () => {
     expect(msg?.blocks).toEqual([
       { type: 'tool_use', id: 'call_1', name: 'exec_command', input: { cmd: 'ls', workdir: '/x' } },
     ]);
+  });
+
+  it('preserves call_id on function_call and function_call_output pairs', () => {
+    const call = parseCodexLine(
+      responseItem({
+        type: 'function_call',
+        name: 'exec_command',
+        arguments: '{"cmd":"pwd"}',
+        call_id: 'call_xyz',
+      })
+    );
+    const output = parseCodexLine(
+      responseItem({
+        type: 'function_call_output',
+        call_id: 'call_xyz',
+        output: 'Process exited with code 0\nOutput:\n/home/user\n',
+      })
+    );
+    expect(call?.blocks[0]).toMatchObject({ type: 'tool_use', id: 'call_xyz' });
+    expect(output?.blocks[0]).toMatchObject({
+      type: 'tool_result',
+      toolUseId: 'call_xyz',
+      text: '/home/user',
+    });
+  });
+
+  it('keeps malformed function_call arguments as a raw string input', () => {
+    const msg = parseCodexLine(
+      responseItem({
+        type: 'function_call',
+        name: 'exec_command',
+        arguments: '{not json',
+        call_id: 'call_bad',
+      })
+    );
+    expect(msg?.blocks[0]).toMatchObject({
+      type: 'tool_use',
+      id: 'call_bad',
+      input: '{not json',
+    });
   });
 
   it('parses function_call_output, stripping the exec wrapper and flagging errors', () => {
@@ -89,6 +138,33 @@ describe('parseCodexLine', () => {
       })
     );
     expect(failed?.blocks[0]).toMatchObject({ isError: true, text: 'command not found: rg' });
+  });
+
+  it('keeps empty function_call_output without breaking the model', () => {
+    const msg = parseCodexLine(
+      responseItem({
+        type: 'function_call_output',
+        call_id: 'call_empty',
+        output: '',
+      })
+    );
+    expect(msg).toEqual({
+      uuid: expect.stringMatching(/^codex-/),
+      role: 'user',
+      timestamp: '2026-06-19T00:00:00.000Z',
+      blocks: [{ type: 'tool_result', toolUseId: 'call_empty', text: '', isError: false }],
+    });
+  });
+
+  it('marks non-zero exit codes as errors even with empty output body', () => {
+    const msg = parseCodexLine(
+      responseItem({
+        type: 'function_call_output',
+        call_id: 'call_fail',
+        output: 'Process exited with code 1\nOutput:\n',
+      })
+    );
+    expect(msg?.blocks[0]).toMatchObject({ toolUseId: 'call_fail', text: '', isError: true });
   });
 
   it('skips reasoning with an empty (encrypted) summary but keeps real summaries', () => {
