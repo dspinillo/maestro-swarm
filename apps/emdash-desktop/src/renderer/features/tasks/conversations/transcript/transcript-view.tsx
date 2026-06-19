@@ -162,11 +162,10 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
           )
         )}
         {pending.map((p) => (
-          <div
-            key={p.id}
-            className="whitespace-pre-wrap rounded-lg bg-background-2 px-3 py-2 text-sm leading-relaxed opacity-60"
-          >
-            {p.text}
+          <div key={p.id} className="flex justify-start">
+            <div className="w-fit max-w-full whitespace-pre-wrap break-words rounded-lg bg-background-2 px-3 py-2 text-sm leading-relaxed opacity-60">
+              {p.text}
+            </div>
           </div>
         ))}
         {showThinking ? <TranscriptThinking /> : null}

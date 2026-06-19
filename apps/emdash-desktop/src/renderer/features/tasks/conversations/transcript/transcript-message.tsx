@@ -1,30 +1,94 @@
-import { ChevronRight, Terminal, Wrench } from 'lucide-react';
+import {
+  ChevronRight,
+  FileSearch,
+  FolderSearch,
+  Globe,
+  Pencil,
+  Search,
+  Terminal,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { MarkdownRenderer } from '@renderer/lib/ui/markdown-renderer';
 import { cn } from '@renderer/utils/utils';
 import type {
   TranscriptBlock,
   TranscriptMessage,
+  TranscriptToolResultBlock,
   TranscriptToolUseBlock,
 } from '@shared/core/conversations/transcript/transcript-entry';
+import { summarizeToolInput, toolActivityLabel } from './transcript-tool-activity';
 
-/** Pull a human-readable one-liner out of a tool_use input. */
-function summarizeToolInput(block: TranscriptToolUseBlock): string {
-  const input = block.input;
-  if (!input || typeof input !== 'object') return '';
-  const i = input as Record<string, unknown>;
-  const pick =
-    i.command ?? i.cmd ?? i.file_path ?? i.path ?? i.pattern ?? i.query ?? i.url ?? i.description;
-  if (typeof pick === 'string') return pick;
-  try {
-    return JSON.stringify(input);
-  } catch {
-    return '';
+type RenderBlock =
+  | Exclude<TranscriptBlock, TranscriptToolUseBlock | TranscriptToolResultBlock>
+  | { type: 'tool_activity'; tool: TranscriptToolUseBlock; results: TranscriptToolResultBlock[] };
+
+function ToolIcon({ name }: { name: string }) {
+  switch (name) {
+    case 'Bash':
+    case 'exec_command':
+    case 'local_shell_call':
+      return <Terminal className="h-3.5 w-3.5 shrink-0" />;
+    case 'Read':
+      return <FileSearch className="h-3.5 w-3.5 shrink-0" />;
+    case 'Edit':
+    case 'MultiEdit':
+      return <Pencil className="h-3.5 w-3.5 shrink-0" />;
+    case 'Grep':
+      return <Search className="h-3.5 w-3.5 shrink-0" />;
+    case 'Glob':
+    case 'LS':
+      return <FolderSearch className="h-3.5 w-3.5 shrink-0" />;
+    case 'WebFetch':
+    case 'WebSearch':
+      return <Globe className="h-3.5 w-3.5 shrink-0" />;
+    default:
+      return <Wrench className="h-3.5 w-3.5 shrink-0" />;
   }
 }
 
 function clamp(text: string, max = 2000): string {
   return text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more chars)` : text;
+}
+
+function compact(text: string, max = 180): string {
+  const oneLine = text.replace(/\s+/g, ' ').trim();
+  return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
+}
+
+function collectRenderBlocks(messages: TranscriptMessage[]): RenderBlock[] {
+  const blocks: RenderBlock[] = [];
+  const pendingTools = new Map<string, Extract<RenderBlock, { type: 'tool_activity' }>>();
+
+  for (const message of messages) {
+    for (const block of message.blocks) {
+      if (block.type === 'tool_use') {
+        const activity: Extract<RenderBlock, { type: 'tool_activity' }> = {
+          type: 'tool_activity',
+          tool: block,
+          results: [],
+        };
+        blocks.push(activity);
+        if (block.id) pendingTools.set(block.id, activity);
+      } else if (block.type === 'tool_result') {
+        const activity = pendingTools.get(block.toolUseId);
+        if (activity) {
+          activity.results.push(block);
+          pendingTools.delete(block.toolUseId);
+        } else {
+          blocks.push({
+            type: 'tool_activity',
+            tool: { type: 'tool_use', id: block.toolUseId, name: 'Tool', input: {} },
+            results: [block],
+          });
+        }
+      } else {
+        blocks.push(block);
+      }
+    }
+  }
+
+  return blocks;
 }
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -48,43 +112,66 @@ function ThinkingBlock({ text }: { text: string }) {
   );
 }
 
-function ToolBlock({ block }: { block: TranscriptToolUseBlock }) {
-  const summary = summarizeToolInput(block);
-  const isBash = block.name === 'Bash';
+function ToolActivityBlock({
+  tool,
+  results,
+}: {
+  tool: TranscriptToolUseBlock;
+  results: TranscriptToolResultBlock[];
+}) {
+  const [open, setOpen] = useState(false);
+  const summary = summarizeToolInput(tool);
+  const output = results.map((result) => result.text).filter((text) => text.trim()).join('\n\n');
+  const hasDetails = Boolean(summary || output.trim());
+  const isError = results.some((result) => result.isError);
+
   return (
-    <div className="flex items-start gap-2 rounded-md border border-border bg-background-secondary px-2 py-1 text-xs">
-      {isBash ? (
-        <Terminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground-muted" />
-      ) : (
-        <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground-muted" />
-      )}
-      <div className="min-w-0">
-        <span className="font-medium">{block.name}</span>
+    <div className="text-xs text-foreground-muted">
+      <button
+        type="button"
+        disabled={!hasDetails}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          'group flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors',
+          hasDetails && 'hover:bg-background-2 hover:text-foreground',
+          isError && 'text-foreground-destructive'
+        )}
+      >
+        {hasDetails ? (
+          <ChevronRight className={cn('h-3 w-3 shrink-0 transition-transform', open && 'rotate-90')} />
+        ) : (
+          <span className="h-3 w-3 shrink-0" />
+        )}
+        <ToolIcon name={tool.name} />
+        <span className="shrink-0 font-medium">{toolActivityLabel(tool.name)}</span>
         {summary ? (
-          <span className="ml-2 break-all font-mono text-foreground-muted">{clamp(summary, 240)}</span>
+          <span className="min-w-0 truncate font-mono opacity-75">{compact(summary)}</span>
         ) : null}
-      </div>
+      </button>
+      {open ? (
+        <div className="ml-6 mt-1 space-y-2 border-l border-border pl-3">
+          {summary ? (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-foreground-muted">
+              {clamp(summary)}
+            </pre>
+          ) : null}
+          {output.trim() ? (
+            <pre
+              className={cn(
+                'max-h-52 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed',
+                isError ? 'text-foreground-destructive' : 'text-foreground-muted'
+              )}
+            >
+              {clamp(output)}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function ToolResultBlock({ text, isError }: { text: string; isError: boolean }) {
-  if (!text.trim()) return null;
-  return (
-    <pre
-      className={cn(
-        'max-h-48 overflow-auto whitespace-pre-wrap rounded-md border px-2 py-1 font-mono text-xs',
-        isError
-          ? 'border-border-destructive/40 bg-background-destructive/10 text-foreground-destructive'
-          : 'border-border bg-background-secondary text-foreground-muted'
-      )}
-    >
-      {clamp(text)}
-    </pre>
-  );
-}
-
-function Block({ block }: { block: TranscriptBlock }) {
+function Block({ block }: { block: RenderBlock }) {
   switch (block.type) {
     case 'text':
       return (
@@ -94,10 +181,8 @@ function Block({ block }: { block: TranscriptBlock }) {
       );
     case 'thinking':
       return <ThinkingBlock text={block.text} />;
-    case 'tool_use':
-      return <ToolBlock block={block} />;
-    case 'tool_result':
-      return <ToolResultBlock text={block.text} isError={block.isError} />;
+    case 'tool_activity':
+      return <ToolActivityBlock tool={block.tool} results={block.results} />;
     default:
       return null;
   }
@@ -110,8 +195,10 @@ export function UserTurn({ message }: { message: TranscriptMessage }) {
     .map((b) => b.text)
     .join('\n');
   return (
-    <div className="whitespace-pre-wrap break-words rounded-lg bg-background-2 px-3 py-2 text-sm leading-relaxed">
-      {text}
+    <div className="flex justify-start">
+      <div className="w-fit max-w-full whitespace-pre-wrap break-words rounded-lg bg-background-2 px-3 py-2 text-sm leading-relaxed">
+        {text}
+      </div>
     </div>
   );
 }
@@ -122,11 +209,10 @@ export function UserTurn({ message }: { message: TranscriptMessage }) {
  * card, so the user's card is the visual divider between turns.
  */
 export function AgentTurn({ messages }: { messages: TranscriptMessage[] }) {
+  const blocks = collectRenderBlocks(messages);
   return (
     <div className="flex flex-col gap-3 px-0.5">
-      {messages.flatMap((message, mi) =>
-        message.blocks.map((block, bi) => <Block key={`${mi}-${bi}`} block={block} />)
-      )}
+      {blocks.map((block, i) => <Block key={i} block={block} />)}
     </div>
   );
 }
