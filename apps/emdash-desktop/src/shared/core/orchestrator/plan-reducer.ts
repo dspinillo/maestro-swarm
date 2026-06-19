@@ -13,14 +13,24 @@ function updateStep(
   };
 }
 
-/** Mark a step as dispatched: status 'running' and record its child task id. */
+/**
+ * Mark a step as dispatched: status 'running', recording the shared pipeline
+ * workspace task and the conversation spawned for this step within it.
+ */
 export function markStepRunning(
   plan: OrchestratorPlan,
   stepId: string,
-  childTaskId: string
+  childTaskId: string,
+  childConversationId: string
 ): OrchestratorPlan {
   // Clear any stale error from a prior failed attempt when (re)dispatching.
-  return updateStep(plan, stepId, (s) => ({ ...s, status: 'running', childTaskId, error: undefined }));
+  return updateStep(plan, stepId, (s) => ({
+    ...s,
+    status: 'running',
+    childTaskId,
+    childConversationId,
+    error: undefined,
+  }));
 }
 
 /** Set an explicit status on a step (e.g. 'skipped'), optionally with a failure reason. */
@@ -34,19 +44,20 @@ export function setStepStatus(
 }
 
 /**
- * Map a child conversation's AgentStatus onto its step. Only terminal statuses
+ * Map a step's conversation AgentStatus onto its step. Only terminal statuses
  * move the step: 'completed' → completed, 'error' → failed. Transient statuses
- * (working/idle/awaiting-input) leave the step untouched.
+ * (working/idle/awaiting-input) leave the step untouched. Matched by the step's
+ * `childConversationId` since the pipeline runs every step in one shared task.
  */
 export function applyChildStatus(
   plan: OrchestratorPlan,
-  childTaskId: string,
+  childConversationId: string,
   status: AgentStatus
 ): OrchestratorPlan {
   const next: OrchestratorStepStatus | null =
     status === 'completed' ? 'completed' : status === 'error' ? 'failed' : null;
   if (!next) return plan;
-  const step = plan.steps.find((s) => s.childTaskId === childTaskId);
+  const step = plan.steps.find((s) => s.childConversationId === childConversationId);
   if (!step || step.status !== 'running') return plan;
   return updateStep(plan, step.id, (s) => ({ ...s, status: next }));
 }

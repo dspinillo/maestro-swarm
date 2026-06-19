@@ -3,16 +3,16 @@ import { log } from '@main/lib/logger';
 import { conversationAgentStatusChangedChannel } from '@shared/core/conversations/conversationEvents';
 import { applyChildStatus, withDerivedStatus } from '@shared/core/orchestrator/plan-reducer';
 import { executeOrchestrate } from './execute-orchestrate';
-import { findOrchestratorTaskByChildTaskId, saveOrchestratorPlan } from './plan-store';
+import { findOrchestratorTaskByChildConversationId, saveOrchestratorPlan } from './plan-store';
 
 let started = false;
 
 /**
- * Wire the orchestrator fan-out to child task lifecycles. Subscribes to agent
- * status changes; when a child of some plan reaches a terminal status, applies
- * it to the step, persists, and — if the plan is still running — dispatches the
- * next wave whose dependencies just unblocked. This is the loop that drives a
- * plan from one wave to the next without user intervention. See ADR 0003.
+ * Drive the orchestrator pipeline from step to step. Subscribes to agent status
+ * changes; when a step's conversation reaches a terminal status, applies it to
+ * the step, persists, and — if the plan is still running — dispatches the next
+ * pending step in the shared workspace. This is the loop that advances a pipeline
+ * without user intervention. See ADR 0003.
  */
 export function startOrchestratorMonitor(): void {
   if (started) return;
@@ -24,10 +24,10 @@ export function startOrchestratorMonitor(): void {
 
     void (async () => {
       try {
-        const task = findOrchestratorTaskByChildTaskId(event.taskId);
+        const task = findOrchestratorTaskByChildConversationId(event.conversationId);
         if (!task?.plan) return;
 
-        const applied = applyChildStatus(task.plan, event.taskId, event.status);
+        const applied = applyChildStatus(task.plan, event.conversationId, event.status);
         // No-op if the step was already terminal or the status isn't terminal.
         if (applied === task.plan) return;
 
@@ -37,7 +37,7 @@ export function startOrchestratorMonitor(): void {
         if (next.status === 'running') {
           const result = await executeOrchestrate(task.id);
           if (!result.success) {
-            log.error('Orchestrator next-wave dispatch failed', {
+            log.error('Orchestrator next-step dispatch failed', {
               taskId: task.id,
               error: result.error,
             });

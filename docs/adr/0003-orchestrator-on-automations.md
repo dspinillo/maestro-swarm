@@ -99,3 +99,42 @@ O orquestrador é uma **camada de fan-out acima de `executeTaskCreate`**.
   `run-transitions`, scheduler e monitoramento. Rejeitado ("extender, não reescrever").
 - **Reusar `automationRuns` 1:1 por filho**: viável, mas o plano multi-step com
   dependências fica melhor explícito num schema de plano dedicado.
+
+---
+
+## Revisão — 2026-06-18: fan-out paralelo → **pipeline em worktree compartilhado**
+
+**Status:** aceito · supersede §4–6 acima.
+
+### Problema observado em uso real
+O fan-out original spawnava **um worktree/branch isolado por step** (§4/§6). Num
+teste (`plano → roadmap → implementação → doc`), o step "implemente o roadmap"
+rodou num worktree vazio e perguntou *"cadê o roadmap?"*: cada step nasce da branch
+base, então **um step não enxerga o trabalho do outro**. A premissa "git é a verdade
+compartilhada" (§5) não se sustenta quando os steps não compartilham worktree. E sem
+`dependsOn` setado, tudo ainda roda em paralelo.
+
+### Decisão
+O orquestrador roda como **pipeline sequencial num único worktree compartilhado**:
+- Ao aprovar, o **primeiro step** provisiona UM workspace (via `spawnChildTask`) e
+  inicia sua conversa. Os **steps seguintes** são novas **conversas no mesmo
+  workspace** (via `createConversation`), com seu próprio provider/model/mode.
+- **No máximo um step roda por vez**: `executeOrchestrate` despacha o próximo step
+  `pending` cujas deps completaram (ordem do array; `readySteps[0]`); o monitor
+  chama de novo a cada `completed`. Em `error`, o pipeline para.
+- Contexto compartilhado = **filesystem/git do worktree** (verdade real, não
+  injeção de texto). Arquivos do step N ficam visíveis ao step N+1.
+
+### Mudanças no schema/roteamento
+- `OrchestratorStep` ganha `childConversationId` (além de `childTaskId`, que agora é
+  o **workspace compartilhado**, igual em todos os steps).
+- O monitor roteia status por **`conversationId`** (`applyChildStatus` casa por
+  `childConversationId`), pois todos os steps vivem numa única task.
+
+### Consequências / trade-offs
+- **Perde paralelismo** entre steps independentes — escolha deliberada (o caso de uso
+  é projeto coeso). O schema com `dependsOn` permite reintroduzir lanes paralelas
+  (worktree por lane) como evolução futura sem quebrar o modelo.
+- Rollback (§6) simplifica: há **um** worktree para descartar, não N.
+- Guardrail de assinatura (Camada B) continua valendo — todo step passa por
+  `spawnChildTask`/`createConversation`.

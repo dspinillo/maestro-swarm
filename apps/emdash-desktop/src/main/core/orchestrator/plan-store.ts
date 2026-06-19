@@ -29,11 +29,13 @@ export function getOrchestratorTask(taskId: string): OrchestratorTaskRow | null 
 }
 
 /**
- * Find the orchestrator task whose plan has a step pointing at `childTaskId`.
- * Used by the monitor to route a child's status change back to its plan. Scans
- * orchestrator tasks with a plan (a small set in practice).
+ * Find the orchestrator task whose plan has a step running `childConversationId`.
+ * Used by the monitor to route a step conversation's status change back to its
+ * plan. Scans orchestrator tasks with a plan (a small set in practice).
  */
-export function findOrchestratorTaskByChildTaskId(childTaskId: string): OrchestratorTaskRow | null {
+export function findOrchestratorTaskByChildConversationId(
+  childConversationId: string
+): OrchestratorTaskRow | null {
   const rows = db
     .select({
       id: tasks.id,
@@ -44,7 +46,10 @@ export function findOrchestratorTaskByChildTaskId(childTaskId: string): Orchestr
     .from(tasks)
     .where(and(eq(tasks.type, 'orchestrator'), isNotNull(tasks.orchestratorPlan)))
     .all();
-  return rows.find((r) => r.plan?.steps.some((s) => s.childTaskId === childTaskId)) ?? null;
+  return (
+    rows.find((r) => r.plan?.steps.some((s) => s.childConversationId === childConversationId)) ??
+    null
+  );
 }
 
 /**

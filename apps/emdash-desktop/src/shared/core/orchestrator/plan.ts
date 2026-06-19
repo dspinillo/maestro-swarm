@@ -25,8 +25,10 @@ export const orchestratorStepSchema = z.object({
   permissionMode: z.string().optional(),
   /** Ids of steps that must complete before this one starts (enables fan-out + chaining). */
   dependsOn: z.array(z.string()).optional(),
-  /** Child task spawned for this step; set once dispatched. */
+  /** Shared pipeline workspace task this step runs in; set once dispatched. */
   childTaskId: z.string().optional(),
+  /** Conversation spawned for this step inside the shared workspace; set once dispatched. */
+  childConversationId: z.string().optional(),
   status: orchestratorStepStatusSchema,
   /** Human-readable reason a step failed; set when status becomes 'failed'. */
   error: z.string().optional(),

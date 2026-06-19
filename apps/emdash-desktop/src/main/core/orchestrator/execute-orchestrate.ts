@@ -1,6 +1,12 @@
+import { randomUUID } from 'node:crypto';
+import { createConversation } from '@main/core/conversations/createConversation';
 import { projectManager } from '@main/core/projects/project-manager';
 import { generateRandom } from '@main/core/tasks/name-generation/generateTaskName';
-import { ensureProjectOpen, spawnChildTask } from '@main/core/tasks/operations/spawnChildTask';
+import {
+  ensureProjectOpen,
+  type SpawnChildTaskError,
+  spawnChildTask,
+} from '@main/core/tasks/operations/spawnChildTask';
 import { log } from '@main/lib/logger';
 import type { AgentProviderId } from '@shared/core/agents/agent-provider-registry';
 import {
@@ -14,7 +20,6 @@ import {
   withDerivedStatus,
 } from '@shared/core/orchestrator/plan-reducer';
 import type { WorkspaceConfig } from '@shared/core/workspaces/workspace-config';
-import type { SpawnChildTaskError } from '@main/core/tasks/operations/spawnChildTask';
 import { err, ok, type Result } from '@shared/lib/result';
 import { getOrchestratorTask, saveOrchestratorPlan } from './plan-store';
 
@@ -58,13 +63,16 @@ function childWorkspaceConfig(branchName: string, fromBranch: string): Workspace
 }
 
 /**
- * Dispatch the next wave of an orchestrator plan: every `pending` step whose
- * dependencies have all completed is spawned as a child task with the step's
- * provider/model/permission-mode. Each dispatch is persisted immediately so a
- * crash mid-wave never loses already-spawned children, and the plan status is
- * re-derived at the end. Idempotent: steps already running/completed are skipped,
- * so the monitor can safely call this after every child completion to advance
- * the graph. See ADR 0003.
+ * Advance an orchestrator pipeline by one step. The whole plan runs in a single
+ * shared worktree so each step sees the files the previous ones produced (real
+ * git/FS truth — the parallel-isolated-worktree model could not chain results).
+ *
+ * At most one step runs at a time: if a step is already running, this is a no-op
+ * and the monitor calls again when it finishes. Otherwise the next `pending` step
+ * whose dependencies are all completed (ordered) is dispatched — the first step
+ * provisions the shared workspace (and its initial conversation), later steps add
+ * a new conversation to that same workspace with their own provider/model/mode.
+ * Each transition is persisted so a crash never loses progress. See ADR 0003.
  */
 export async function executeOrchestrate(
   taskId: string
@@ -79,15 +87,26 @@ export async function executeOrchestrate(
 
   const project = projectManager.getProject(task.projectId);
   if (!project) return err({ type: 'project-not-found' });
-  const fromBranch = await project.gitRepository.getDefaultBranch();
 
   let plan = task.plan;
-  const wave = readySteps(plan);
 
-  // Dispatch sequentially: concurrent `git worktree add` on the same repo can
-  // contend on the index lock. Within a wave the children are independent.
-  for (const step of wave) {
-    plan = await dispatchStep(task.id, task.projectId, plan, step, fromBranch);
+  // Pipeline invariant: only one step runs at a time. Wait for it to finish.
+  if (plan.steps.some((s) => s.status === 'running')) return ok(plan);
+
+  // Next runnable step: the first pending step whose deps are all completed.
+  const next = readySteps(plan)[0];
+  if (next) {
+    // The shared workspace is created by the first step and reused thereafter.
+    const sharedTaskId = plan.steps.find((s) => s.childTaskId)?.childTaskId;
+    plan = sharedTaskId
+      ? await dispatchInSharedWorkspace(task.id, task.projectId, plan, next, sharedTaskId)
+      : await dispatchFirstStep(
+          task.id,
+          task.projectId,
+          plan,
+          next,
+          await project.gitRepository.getDefaultBranch()
+        );
   }
 
   plan = withDerivedStatus(plan);
@@ -95,8 +114,8 @@ export async function executeOrchestrate(
   return ok(plan);
 }
 
-/** Spawn one step's child task, then persist the step transition (running or failed). */
-async function dispatchStep(
+/** First step: provision the shared worktree and start its initial conversation. */
+async function dispatchFirstStep(
   taskId: string,
   projectId: string,
   plan: OrchestratorPlan,
@@ -117,17 +136,38 @@ async function dispatchStep(
   });
 
   if (!spawned.success) {
-    log.error('Orchestrator step dispatch failed', {
-      taskId,
-      stepId: step.id,
-      error: spawned.error,
-    });
-    const next = setStepStatus(plan, step.id, 'failed', describeSpawnError(spawned.error));
-    saveOrchestratorPlan(taskId, projectId, next);
-    return next;
+    log.error('Orchestrator first-step dispatch failed', { taskId, stepId: step.id, error: spawned.error });
+    return setStepStatus(plan, step.id, 'failed', describeSpawnError(spawned.error));
   }
+  return markStepRunning(plan, step.id, spawned.data.taskId, spawned.data.conversationId);
+}
 
-  const next = markStepRunning(plan, step.id, spawned.data.taskId);
-  saveOrchestratorPlan(taskId, projectId, next);
-  return next;
+/** Later step: add a new conversation to the existing shared workspace. */
+async function dispatchInSharedWorkspace(
+  taskId: string,
+  projectId: string,
+  plan: OrchestratorPlan,
+  step: OrchestratorStep,
+  sharedTaskId: string
+): Promise<OrchestratorPlan> {
+  const conversationId = randomUUID();
+  try {
+    await createConversation({
+      id: conversationId,
+      projectId,
+      taskId: sharedTaskId,
+      provider: step.provider as AgentProviderId,
+      title: step.title,
+      autoApprove: true,
+      model: step.model,
+      permissionMode: step.permissionMode,
+      initialPrompt: step.prompt,
+      isInitialConversation: false,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.error('Orchestrator step dispatch failed', { taskId, stepId: step.id, error: message });
+    return setStepStatus(plan, step.id, 'failed', `Agent could not be started: ${message}`);
+  }
+  return markStepRunning(plan, step.id, sharedTaskId, conversationId);
 }

@@ -18,34 +18,40 @@ function makePlan(steps: OrchestratorStep[]) {
 }
 
 describe('markStepRunning', () => {
-  it('sets status running and records the child task id, immutably', () => {
+  it('sets status running and records the shared task + conversation, immutably', () => {
     const plan = makePlan([step({ id: 'a', status: 'pending' })]);
-    const next = markStepRunning(plan, 'a', 'task-1');
-    expect(next.steps[0]).toMatchObject({ status: 'running', childTaskId: 'task-1' });
+    const next = markStepRunning(plan, 'a', 'task-1', 'conv-1');
+    expect(next.steps[0]).toMatchObject({
+      status: 'running',
+      childTaskId: 'task-1',
+      childConversationId: 'conv-1',
+    });
     expect(plan.steps[0].status).toBe('pending'); // original untouched
   });
 });
 
 describe('applyChildStatus', () => {
-  const base = makePlan([step({ id: 'a', status: 'running', childTaskId: 'task-1' })]);
+  const base = makePlan([
+    step({ id: 'a', status: 'running', childTaskId: 'task-1', childConversationId: 'conv-1' }),
+  ]);
 
   it('maps completed → completed', () => {
-    expect(applyChildStatus(base, 'task-1', 'completed').steps[0].status).toBe('completed');
+    expect(applyChildStatus(base, 'conv-1', 'completed').steps[0].status).toBe('completed');
   });
 
   it('maps error → failed', () => {
-    expect(applyChildStatus(base, 'task-1', 'error').steps[0].status).toBe('failed');
+    expect(applyChildStatus(base, 'conv-1', 'error').steps[0].status).toBe('failed');
   });
 
   it('ignores transient statuses', () => {
-    expect(applyChildStatus(base, 'task-1', 'working').steps[0].status).toBe('running');
-    expect(applyChildStatus(base, 'task-1', 'awaiting-input').steps[0].status).toBe('running');
+    expect(applyChildStatus(base, 'conv-1', 'working').steps[0].status).toBe('running');
+    expect(applyChildStatus(base, 'conv-1', 'awaiting-input').steps[0].status).toBe('running');
   });
 
-  it('ignores unknown child task ids and non-running steps', () => {
+  it('ignores unknown conversation ids and non-running steps', () => {
     expect(applyChildStatus(base, 'nope', 'completed')).toBe(base);
     const done = setStepStatus(base, 'a', 'completed');
-    expect(applyChildStatus(done, 'task-1', 'error').steps[0].status).toBe('completed');
+    expect(applyChildStatus(done, 'conv-1', 'error').steps[0].status).toBe('completed');
   });
 });
 

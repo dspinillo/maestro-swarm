@@ -75,9 +75,10 @@ export type Task = {
 };
 
 /**
- * Task variants. `'orchestrator'` is the parent of an orchestrated fan-out: it holds
- * the mission + plan (JSON on its config) and spawns child `'task'`s, one per plan
- * step. See ADR 0003. Stored in the `type` text column (no migration — value only).
+ * Task variants. `'orchestrator'` holds a mission + plan (JSON on its config) and
+ * drives a sequential pipeline: it provisions one shared child `'task'` workspace
+ * and runs each plan step as a conversation in it, so steps see each other's work.
+ * See ADR 0003. Stored in the `type` text column (no migration — value only).
  */
 export type TaskType = 'task' | 'automation-run' | 'orchestrator';
 
