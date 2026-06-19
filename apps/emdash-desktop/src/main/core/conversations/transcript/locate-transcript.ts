@@ -28,49 +28,80 @@ async function fileExists(p: string): Promise<boolean> {
 }
 
 export interface LocateTranscriptOptions {
-  sessionId: string;
-  /** Workspace cwd — used as the primary, fast lookup hint when available. */
+  /** Claude session UUID, when known (authoritative). */
+  sessionId?: string;
+  /** Workspace cwd — fast hint with sessionId, and the fallback key without it. */
   cwd?: string;
   /** Override the transcript root (tests). Defaults to ~/.claude/projects. */
   root?: string;
 }
 
-/**
- * Resolve the on-disk transcript path for a session.
- *
- * The sessionId is a globally-unique UUID, so it is the authoritative key: we
- * try the encoded-cwd directory first (cheap, exact) and otherwise scan the
- * project dirs for a `<sessionId>.jsonl`. Returns null when not found yet — a
- * session may not have flushed its transcript the instant it spawns.
- */
-export async function locateTranscript(opts: LocateTranscriptOptions): Promise<string | null> {
-  const root = opts.root ?? defaultTranscriptRoot();
-  const fileName = `${opts.sessionId}.jsonl`;
-
-  if (opts.cwd) {
-    const candidate = path.join(root, encodeProjectDirName(opts.cwd), fileName);
-    if (await fileExists(candidate)) return candidate;
-  }
-
-  let dirents: string[];
+/** Newest `<uuid>.jsonl` in a project dir, or null. Ignores non-transcript files. */
+async function newestTranscriptInDir(dir: string): Promise<string | null> {
+  let entries: string[];
   try {
-    dirents = await fs.readdir(root);
+    entries = await fs.readdir(dir);
   } catch {
     return null;
   }
-
   let best: { path: string; mtimeMs: number } | null = null;
-  for (const dir of dirents) {
-    const candidate = path.join(root, dir, fileName);
+  for (const name of entries) {
+    if (!name.endsWith('.jsonl')) continue;
+    const candidate = path.join(dir, name);
     try {
       const st = await fs.stat(candidate);
       if (!st.isFile()) continue;
-      if (!best || st.mtimeMs > best.mtimeMs) {
-        best = { path: candidate, mtimeMs: st.mtimeMs };
-      }
+      if (!best || st.mtimeMs > best.mtimeMs) best = { path: candidate, mtimeMs: st.mtimeMs };
     } catch {
-      // not in this project dir — keep scanning
+      // skip unreadable entries
     }
   }
   return best?.path ?? null;
+}
+
+/**
+ * Resolve the on-disk transcript path for a Claude conversation.
+ *
+ * Preference order: exact `<sessionId>.jsonl` in the encoded-cwd dir → scan all
+ * project dirs for that sessionId → newest transcript in the encoded-cwd dir.
+ * The cwd fallback matters because Emdash only learns the providerSessionId after
+ * the first hook fires; before that we can still find the session by its worktree.
+ * Returns null when nothing exists yet.
+ */
+export async function locateTranscript(opts: LocateTranscriptOptions): Promise<string | null> {
+  const root = opts.root ?? defaultTranscriptRoot();
+
+  if (opts.sessionId) {
+    const fileName = `${opts.sessionId}.jsonl`;
+
+    if (opts.cwd) {
+      const candidate = path.join(root, encodeProjectDirName(opts.cwd), fileName);
+      if (await fileExists(candidate)) return candidate;
+    }
+
+    let dirents: string[];
+    try {
+      dirents = await fs.readdir(root);
+    } catch {
+      dirents = [];
+    }
+    let best: { path: string; mtimeMs: number } | null = null;
+    for (const dir of dirents) {
+      const candidate = path.join(root, dir, fileName);
+      try {
+        const st = await fs.stat(candidate);
+        if (!st.isFile()) continue;
+        if (!best || st.mtimeMs > best.mtimeMs) best = { path: candidate, mtimeMs: st.mtimeMs };
+      } catch {
+        // not in this project dir — keep scanning
+      }
+    }
+    if (best) return best.path;
+  }
+
+  if (opts.cwd) {
+    return newestTranscriptInDir(path.join(root, encodeProjectDirName(opts.cwd)));
+  }
+
+  return null;
 }

@@ -54,6 +54,33 @@ describe('locateTranscript', () => {
     ).toBeNull();
   });
 
+  it('falls back to the newest transcript in the cwd dir when sessionId is unknown', async () => {
+    const cwd = '/Users/dhiego/proj';
+    const dir = encodeProjectDirName(cwd);
+    await writeTranscript(dir, 'older');
+    await new Promise((r) => setTimeout(r, 10));
+    const newer = await writeTranscript(dir, 'newer');
+    expect(await locateTranscript({ cwd, root })).toBe(newer);
+  });
+
+  it('prefers the exact sessionId over the cwd fallback', async () => {
+    const cwd = '/Users/dhiego/proj';
+    const dir = encodeProjectDirName(cwd);
+    const exact = await writeTranscript(dir, 'wanted');
+    await new Promise((r) => setTimeout(r, 10));
+    await writeTranscript(dir, 'newer-but-unwanted');
+    expect(await locateTranscript({ sessionId: 'wanted', cwd, root })).toBe(exact);
+  });
+
+  it('ignores non-jsonl entries in the cwd fallback', async () => {
+    const cwd = '/Users/dhiego/proj';
+    const dir = path.join(root, encodeProjectDirName(cwd));
+    await fs.mkdir(dir, { recursive: true });
+    await fs.mkdir(path.join(dir, 'memory'));
+    await fs.writeFile(path.join(dir, 'notes.txt'), 'x');
+    expect(await locateTranscript({ cwd, root })).toBeNull();
+  });
+
   it('picks the newest match when the sessionId appears in multiple dirs', async () => {
     const older = await writeTranscript('-old', 'dup');
     await new Promise((r) => setTimeout(r, 10));
