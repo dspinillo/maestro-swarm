@@ -9,9 +9,10 @@
 ## ⭐ SESSÃO 2026-06-19 (a mais recente) — LEIA PRIMEIRO
 
 Branch `claude-exploration` (worktree `/Users/dhiego/maestro-swarm-claude`).
-**Track 2 (chat UI estilo Conductor) construído** — falta iterar o visual com o app aberto.
+**Track 2 (chat UI estilo Conductor) FUNCIONAL e validado** — chat é a interface principal de
+comunicação (não terminal), com Claude + Codex; composer escreve no PTY; layout estilo Cursor.
 
-### Commitado e verde (typecheck/lint OK; node suite 1891 pass, só falha o pré-existente `deleteProject.test.ts`)
+### Commitado e verde (typecheck/lint OK; node suite 1908 pass, só falha o pré-existente `deleteProject.test.ts`; 41 testes de transcript)
 - `8c7290ae8` **Track 2 passo 1 — reader headless** (24 testes):
   - Parser puro `src/shared/core/conversations/transcript/transcript-entry.ts` — normaliza o
     JSONL do Claude em blocos `text`/`thinking`/`tool_use`/`tool_result`; filtra `meta`,
@@ -48,15 +49,43 @@ Branch `claude-exploration` (worktree `/Users/dhiego/maestro-swarm-claude`).
   - O PTY é criado pelo ConversationManagerStore (independe do PtyPane montar), então o input
     funciona com o terminal escondido.
 
-### Próximo passo ao retomar (Track 2 passo 4 — VALIDAR NO APP + polir visual)
-`cd /Users/dhiego/maestro-swarm-claude/apps/emdash-desktop && pnpm run dev`. Abrir um workspace
-Claude e **validar o comportamento ao vivo** (só dá pra confirmar com app rodando):
-1. Enter no composer SUBMETE pro Claude? (bracketed-paste + CR). Testar mensagem multiline.
-2. Botão Stop (ESC) interrompe mesmo?
-3. `working` reflete o estado real do agente? (botão vira Stop enquanto responde).
-4. Tail ao vivo aparece sem lag perceptível; bolha otimista some quando o turn real chega.
-Depois: **polir o visual** (styling bolhas, cards de tool-call, code blocks, empty states).
-Decidir Codex (A/B) depois.
+- `1d1184f3e` **fix — locate por cwd quando não há `providerSessionId`**. Sintoma: conversa Claude
+  nova mostrava "Chat view available for Claude conversations" (service `available:false`) porque
+  o `providerSessionId` só é preenchido por hook (vazio em conversa nova). Fix: `locateTranscript`
+  aceita cwd-only e cai no `.jsonl` mais recente do dir do worktree; service faz join
+  `conversations→tasks→workspaces.path` p/ obter o cwd e trata qualquer Claude como disponível.
+- `717fc26cd` **indicador "thinking"** estilo web chat: gerúndio com shimmer (Thinking/Pondering/
+  Cogitating…) + dots + contador de segundos. Dispara em `working` OU `justSent` (feedback imediato
+  ao enviar, antes do hook; safety clear 15s). `transcript-thinking.tsx` + `.shimmer-text` no
+  `index.css`. **VALIDADO** (composer/Enter/Stop funcionam no app — passos 1–4 confirmados).
+- `35f412146` **registry de readers por provider + Codex** (14 testes). `shared/.../providers.ts`
+  (`TRANSCRIPT_CHAT_PROVIDERS=['claude','codex']` + `supportsTranscriptChat`). `parse-codex.ts`
+  (pure): `rollout-*.jsonl` → blocos; usa `response_item` (message/reasoning/function_call/
+  function_call_output), descarta `developer`/`<environment_context>`/`<permissions>`/`event_msg`
+  duplicados, tira o wrapper do exec output e marca exit≠0 como erro, uuid determinístico (FNV-1a)
+  p/ dedup estável. `main/.../registry.ts` (provider→{locate,parse}), `locate-codex.ts` (acha por
+  sessionId-no-nome ou `session_meta.cwd`, em `~/.codex/sessions/AAAA/MM/DD/`). `read-transcript.ts`
+  ganhou param `parse` + offset semeável. Service usa registry e **semeia o tailer no offset final
+  do snapshot** (snapshot/deltas nunca se sobrepõem). **VALIDADO no app com Codex.**
+- `463b8e042` + `7bae9a03a` **layout estilo Cursor**: `UserTurn` (card compacto, `bg-background-2`,
+  texto puro) + `AgentTurn` (thinking+texto+tools+results agrupados num turn só, texto corrido).
+  `groupTurns()` dobra a lista flat em turns user/agent; gap-6 entre turns. NOTA: em dark,
+  `background-secondary`/`tertiary` == fundo da página; tons elevados de verdade são `background-2/3`.
+
+### ⚠️ Fix de ambiente desta sessão — Codex (node/arch). Ver [[maestro-swarm-agent-auth-and-chat]]
+Codex não rodava ("Missing optional dependency @openai/codex-darwin-x64" numa M2). Causa: 2 nodes
+— nvm **arm64** (v24.16.0, shell) e Homebrew **x64** (`/usr/local`, v25.2.1, usado pelo app gráfico
++ `claude-code-router`). O app pegava o codex do nvm (arm64) mas executava com node x64 → pedia
+binário x64 inexistente. **NÃO** desinstalei o node x64 (`brew uses` mostrou `claude-code-router`
+dependente). Fix aplicado: `npm uninstall -g @openai/codex` (remove o codex do nvm) → sobra só o
+`/usr/local/bin/codex` (x64), que casa com o node x64 do app. Codex agora roda (x64/Rosetta).
+
+### Próximo passo ao retomar (Track 2 — polimento opcional)
+Track 2 está **funcional e validado** (Claude + Codex, chat como interface principal). Refinos
+visuais opcionais sugeridos ao usuário (não começados): (1) tool-calls mais sutis (rótulos cinza
+colapsáveis tipo "Ran command"/"Explored 1 file" em vez de cards); (2) label "Thought briefly" no
+thinking; (3) talvez card do usuário `w-fit` p/ mensagens curtas. Antigravity seria o 3º reader
+(mesmo padrão do registry) se quiser ampliar.
 
 ---
 
