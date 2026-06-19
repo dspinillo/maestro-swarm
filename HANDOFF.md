@@ -6,7 +6,44 @@
 
 ---
 
-## ⭐ SESSÃO 2026-06-18 (a mais recente) — LEIA PRIMEIRO
+## ⭐ SESSÃO 2026-06-19 (a mais recente) — LEIA PRIMEIRO
+
+Branch `claude-exploration` (worktree `/Users/dhiego/maestro-swarm-claude`).
+**Track 2 (chat UI estilo Conductor) construído** — falta iterar o visual com o app aberto.
+
+### Commitado e verde (typecheck/lint OK; node suite 1891 pass, só falha o pré-existente `deleteProject.test.ts`)
+- `8c7290ae8` **Track 2 passo 1 — reader headless** (24 testes):
+  - Parser puro `src/shared/core/conversations/transcript/transcript-entry.ts` — normaliza o
+    JSONL do Claude em blocos `text`/`thinking`/`tool_use`/`tool_result`; filtra `meta`,
+    `mode`/`system`, e plumbing de slash-commands/`<local-command-caveat>`; pula thinking vazio.
+  - `src/main/core/conversations/transcript/locate-transcript.ts` — resolve
+    `~/.claude/projects/<cwd-encodado>/<sessionId>.jsonl`. Encoding = cada char não-alfanumérico
+    vira `-`. **Lookup é por `sessionId` (UUID, autoritativo)**: cwd é só hint; faz scan dos
+    project dirs e pega o mais recente. Não precisa do worktree path.
+  - `read-transcript.ts` — `readTranscriptChunk(file, offset)` tail byte-exato (só linhas
+    completas, UTF-8 safe, trata rotação) + `TranscriptTailer`.
+- `b8e0eea65` **Track 2 passo 2 — view + wiring** (aditivo):
+  - Toggle **Chat | Terminal** em `conversations-panel.tsx`. **Terminal fica montado** (escondido
+    via CSS `hidden`, NÃO desmontado) p/ continuidade da sessão. Default Chat p/ Claude, Terminal
+    p/ outros agentes. Componente `ViewModeToggle` no fim do arquivo.
+  - `src/main/core/conversations/transcript/transcript-service.ts` — resolve conversa→
+    `providerSessionId` (só provider `claude`), snapshot via reader, watcher por conversa
+    (fs.watch + safety poll 1.5s + locate-retry 1s) emitindo `transcriptAppendedChannel`.
+  - `transcript/controller.ts` — `getTranscript`/`watchTranscript`/`unwatchTranscript`,
+    registrado em `rpc.ts` como `rpc.transcript`.
+  - Renderer `conversations/transcript/`: `use-transcript.ts` (snapshot + merge live por `uuid`,
+    `unwatch` no unmount), `transcript-view.tsx` (auto-scroll), `transcript-message.tsx`
+    (markdown, thinking colapsável, cards de tool).
+
+### Próximo passo ao retomar (Track 2 passo 3 — PRECISA DO APP ABERTO)
+`cd /Users/dhiego/maestro-swarm-claude/apps/emdash-desktop && pnpm run dev`. Abrir um workspace
+Claude, conferir o tail ao vivo, e **iterar o visual**: styling das bolhas, cards de tool-call,
+code blocks, empty states. Opcional: wire de um composer/input no modo chat (hoje o input é só
+no terminal — pra mandar mensagem, alterna pra Terminal). Decidir Codex (A/B) depois.
+
+---
+
+## SESSÃO 2026-06-18 — LEIA PRIMEIRO
 
 Branch `claude-exploration` (worktree `/Users/dhiego/maestro-swarm-claude`).
 Plano aprovado da sessão: `~/.claude/plans/scalable-nibbling-prism.md` (3 tracks).
