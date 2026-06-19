@@ -6,6 +6,7 @@ import { asanaController } from './core/asana/controller';
 import { automationsController } from './core/automations/controller';
 import { browserController } from './core/browser/controller';
 import { conversationController } from './core/conversations/controller';
+import { transcriptController } from './core/conversations/transcript/controller';
 import { editorBufferController } from './core/editor/controller';
 import { featurebaseController } from './core/featurebase/controller';
 import { forgejoController } from './core/forgejo/controller';
@@ -75,6 +76,7 @@ export const rpcRouter = createRPCRouter({
   tasks: taskController,
   orchestrator: orchestratorController,
   conversations: conversationController,
+  transcript: transcriptController,
   terminals: terminalsController,
   mcp: mcpController,
   telemetry: telemetryController,

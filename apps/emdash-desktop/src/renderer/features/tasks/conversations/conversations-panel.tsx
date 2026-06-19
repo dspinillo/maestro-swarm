@@ -1,5 +1,7 @@
+import { MessageSquare, TerminalSquare } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { cn } from '@renderer/utils/utils';
 import { useAppSettingsKey } from '@renderer/features/settings/use-app-settings-key';
 import { useIsActiveTask } from '@renderer/features/tasks/hooks/use-is-active-task';
 import { useTabGroupContext } from '@renderer/features/tasks/tabs/tab-group-context';
@@ -16,6 +18,9 @@ import { TerminalSearchOverlay } from '@renderer/lib/pty/terminal-search-overlay
 import { useTerminalSearch } from '@renderer/lib/pty/use-terminal-search';
 import { ContextBar } from './context-bar';
 import type { ConversationStore } from './conversation-manager';
+import { TranscriptView } from './transcript/transcript-view';
+
+type ConversationViewMode = 'chat' | 'terminal';
 
 export const ConversationsPanel = observer(function ConversationsPanel() {
   const { taskId } = useTaskViewContext();
@@ -43,6 +48,16 @@ export const ConversationsPanel = observer(function ConversationsPanel() {
     ? (conversations.sessions.get(activeConversation.data.id) ?? null)
     : null;
   const activeSessionId = activeSession?.sessionId ?? null;
+
+  // Chat-first view, read from the Claude transcript JSONL; the terminal stays
+  // available behind a toggle. Only Claude conversations have a transcript.
+  const activeConversationId = activeConversation?.data.id ?? null;
+  const chatAvailable = activeConversation?.data.providerId === 'claude';
+  const [viewMode, setViewMode] = useState<ConversationViewMode>('chat');
+  useEffect(() => {
+    setViewMode(chatAvailable ? 'chat' : 'terminal');
+  }, [activeConversationId, chatAvailable]);
+  const effectiveMode: ConversationViewMode = chatAvailable ? viewMode : 'terminal';
 
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalContainerRef = useRef<HTMLDivElement>(null);
@@ -104,30 +119,49 @@ export const ConversationsPanel = observer(function ConversationsPanel() {
         >
           <PaneSizingProvider paneId={`conversations-${groupId}`} sessionIds={allSessionIds}>
             <div className="flex min-h-0 flex-1 flex-col">
-              {activeSessionId && activeSession?.status === 'ready' && activeSession.pty ? (
-                <div ref={terminalContainerRef} className="relative flex h-full min-h-0 flex-1">
-                  <TerminalSearchOverlay
-                    isOpen={isSearchOpen}
-                    fullWidth
-                    searchQuery={searchQuery}
-                    searchStatus={searchStatus}
-                    searchInputRef={searchInputRef}
-                    onQueryChange={handleSearchQueryChange}
-                    onStep={stepSearch}
-                    onClose={closeSearch}
-                  />
-                  <PtyPane
-                    ref={terminalRef}
-                    sessionId={activeSessionId}
-                    pty={activeSession.pty}
-                    className="h-full w-full"
-                    onInterruptPress={onInterruptPress}
-                    mapShiftEnterToCtrlJ
-                    remoteConnectionId={remoteConnectionId}
-                    workspaceId={workspaceId}
-                  />
+              {chatAvailable ? (
+                <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1">
+                  <ViewModeToggle mode={effectiveMode} onChange={setViewMode} />
                 </div>
               ) : null}
+              <div className="relative flex min-h-0 flex-1">
+                {/* Terminal stays mounted for session continuity; hidden in chat mode. */}
+                {activeSessionId && activeSession?.status === 'ready' && activeSession.pty ? (
+                  <div
+                    ref={terminalContainerRef}
+                    className={cn(
+                      'relative flex h-full min-h-0 flex-1',
+                      effectiveMode === 'chat' && 'hidden'
+                    )}
+                  >
+                    <TerminalSearchOverlay
+                      isOpen={isSearchOpen}
+                      fullWidth
+                      searchQuery={searchQuery}
+                      searchStatus={searchStatus}
+                      searchInputRef={searchInputRef}
+                      onQueryChange={handleSearchQueryChange}
+                      onStep={stepSearch}
+                      onClose={closeSearch}
+                    />
+                    <PtyPane
+                      ref={terminalRef}
+                      sessionId={activeSessionId}
+                      pty={activeSession.pty}
+                      className="h-full w-full"
+                      onInterruptPress={onInterruptPress}
+                      mapShiftEnterToCtrlJ
+                      remoteConnectionId={remoteConnectionId}
+                      workspaceId={workspaceId}
+                    />
+                  </div>
+                ) : null}
+                {effectiveMode === 'chat' ? (
+                  <div className="absolute inset-0">
+                    <TranscriptView conversationId={activeConversationId} />
+                  </div>
+                ) : null}
+              </div>
             </div>
           </PaneSizingProvider>
         </div>
@@ -136,3 +170,36 @@ export const ConversationsPanel = observer(function ConversationsPanel() {
     </div>
   );
 });
+
+function ViewModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: ConversationViewMode;
+  onChange: (mode: ConversationViewMode) => void;
+}) {
+  const options: { value: ConversationViewMode; label: string; icon: typeof MessageSquare }[] = [
+    { value: 'chat', label: 'Chat', icon: MessageSquare },
+    { value: 'terminal', label: 'Terminal', icon: TerminalSquare },
+  ];
+  return (
+    <div className="inline-flex rounded-md border border-border p-0.5">
+      {options.map(({ value, label, icon: Icon }) => (
+        <button
+          key={value}
+          type="button"
+          onClick={() => onChange(value)}
+          className={cn(
+            'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium transition-colors',
+            mode === value
+              ? 'bg-background-secondary text-foreground'
+              : 'text-foreground-muted hover:text-foreground'
+          )}
+        >
+          <Icon className="h-3.5 w-3.5" />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
