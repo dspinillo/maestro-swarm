@@ -32,6 +32,7 @@ const TOOL_ACTIVITY_LABELS: Record<string, string> = {
 /** Pull a human-readable one-liner out of a tool_use input. */
 export function summarizeToolInput(block: TranscriptToolUseBlock): string {
   const input = block.input;
+  if (typeof input === 'string') return input;
   if (!input || typeof input !== 'object') return '';
   const i = input as Record<string, unknown>;
   const pick =

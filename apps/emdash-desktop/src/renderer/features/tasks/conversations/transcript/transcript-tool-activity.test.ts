@@ -34,6 +34,17 @@ describe('summarizeToolInput', () => {
     ).toBe('/src/foo.ts');
   });
 
+  it('returns raw string input from malformed Codex arguments', () => {
+    expect(
+      summarizeToolInput({
+        type: 'tool_use',
+        id: 'bad',
+        name: 'exec_command',
+        input: '{not json',
+      })
+    ).toBe('{not json');
+  });
+
   it('falls back to JSON for unknown input shapes', () => {
     expect(
       summarizeToolInput({
