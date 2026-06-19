@@ -103,13 +103,15 @@ function Block({ block }: { block: TranscriptBlock }) {
   }
 }
 
-/** The user's own message — a bordered card spanning the column (Cursor style). */
+/** The user's own message — a compact filled card (Cursor style), plain text. */
 export function UserTurn({ message }: { message: TranscriptMessage }) {
+  const text = message.blocks
+    .filter((b): b is Extract<TranscriptBlock, { type: 'text' }> => b.type === 'text')
+    .map((b) => b.text)
+    .join('\n');
   return (
-    <div className="rounded-xl border border-border bg-background-secondary/40 px-4 py-2.5 text-sm leading-relaxed">
-      {message.blocks.map((block, i) => (
-        <Block key={i} block={block} />
-      ))}
+    <div className="whitespace-pre-wrap break-words rounded-lg bg-background-2 px-3 py-2 text-sm leading-relaxed">
+      {text}
     </div>
   );
 }
