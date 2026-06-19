@@ -1,0 +1,218 @@
+# HANDOFF — maestro-swarm (fork do Emdash)
+
+> Documento de status para retomar em sessão nova com baixo consumo de tokens.
+> Leia este arquivo + `@AGENTS.md` (arquitetura interna do Emdash). Memória da sessão
+> em `~/.claude/projects/-Users-dhiego-maestro-swarm/memory/` (MEMORY.md + 4 arquivos).
+
+---
+
+## ⭐ SESSÃO 2026-06-18 (a mais recente) — LEIA PRIMEIRO
+
+Branch `claude-exploration` (worktree `/Users/dhiego/maestro-swarm-claude`).
+Plano aprovado da sessão: `~/.claude/plans/scalable-nibbling-prism.md` (3 tracks).
+
+### Commitado e verde (typecheck/lint/57 testes da área OK)
+- `084fd67f7` **UI do orquestrador (Passo C)**: modal Create Orchestrator (missão + steps
+  com agente/modelo/modo/dependsOn), painel do plano com aprovação live, indicador na
+  sidebar, trigger no context-menu do projeto. + razões de falha legíveis nos steps.
+- `490e82a7b` **Track 1: PIPELINE (worktree compartilhado)** — REDESIGN do núcleo.
+  Antes: cada step num worktree isolado → não viam o trabalho um do outro (quebrado).
+  Agora: **steps rodam em sequência num único worktree**; step 1 cria o workspace
+  (`spawnChildTask`), os seguintes são conversas no mesmo task (`createConversation`);
+  1 step por vez; monitor roteia por `conversationId` (`childConversationId` no step).
+  ADR 0003 revisado. **VALIDADO pelo usuário** (print: 1 Running, resto Pending em ordem).
+
+### Status dos 3 tracks (usuário quer os 3)
+- **Track 0 (auth/estabilização):** ✅ coberto sem código. `AgentSelector` já bloqueia
+  agentes não instalados. **Gemini está MORTO** (Google descontinuou OAuth individual) →
+  usar agente **Antigravity** (`agy`, OAuth, já registrado). Ver [[maestro-swarm-agent-auth-and-chat]].
+- **Track 1 (pipeline):** ✅ FEITO e validado (acima).
+- **Track 2 (UI chat estilo Conductor):** ⏳ **PRÓXIMO, não começado.** De-riscado: render
+  fiel vem de ler o transcript JSONL do Claude em
+  `~/.claude/projects/<worktree-encoded>/<providerSessionId>.jsonl` (entradas `user` +
+  `assistant` com blocos `thinking`/`text`/`tool_use`). Plano: (1) reader headless
+  (localizar+parsear+tail, testável) → (2) toggle Chat|Terminal em `conversations-panel.tsx`
+  (hoje monta `PtyPane`), Claude primeiro, sem remover o terminal.
+
+### CODEX — bloqueado, PARKEADO (não é bug do orquestrador). Diagnóstico completo:
+- `codex exec` (não-interativo) **funciona** (gpt-5.5, autenticado, rede OK).
+- A **TUI interativa do Codex 0.141 não renderiza** no PTY do Emdash: pinta nada com PTY
+  pequeno/0×0; com 120×40 renderiza mas mostra **"trust this directory?"** que os flags do
+  Emdash (`-c approval_policy=never -c sandbox_mode=danger-full-access --dangerously-bypass-hook-trust`)
+  **NÃO** pulam. Emdash spawna em 80×24 default (`local-conversation.ts`), mas pode haver
+  race de resize→~0 no frontend.
+- **Fix futuro (escolha do usuário, não começado):** (A) plugin do Codex usar `codex exec`
+  nos steps headless + `--dangerously-bypass-approvals-and-sandbox`; ou (B) investigar race
+  de resize do PTY garantindo winsize ≥80×24 antes do Codex medir.
+- **Agora: usar Claude + Antigravity** (ambos renderizam).
+
+### Pré-requisitos de ambiente (já resolvidos nesta sessão)
+- Repo de teste `~/Documents/maestrotests` agora tem commit inicial (`a08385d`) — sem isso,
+  unborn repo → não cria worktree → orquestrador falha tudo no `launch` (bug §3 antigo).
+- Claude: aceitar o gate "Bypass Permissions — Yes, I accept" UMA vez (fica em `~/.claude`).
+
+### Próximo passo ao retomar
+Track 2 (chat UI). Começar pelo reader headless do transcript do Claude (testável sem app),
+depois a view visual COM o app aberto (usuário quer iterar visual). Decidir Codex (A/B) depois.
+
+---
+
+## 1. Contexto
+
+Fork do Emdash (monorepo pnpm; app Electron em `apps/emdash-desktop/`, agentes em
+`packages/core` + `packages/plugins`). Dois objetivos:
+- **Orquestrador**: workspace que recebe missão, gera plano, spawna sub-workspaces com
+  agente+modelo por tarefa (sobre o domínio `automations`). Núcleo backend pronto.
+- **Redesign UI** estilo Conductor/Cursor: chat-first, painel direito All files/Changes/Checks,
+  composer com seletor de modelo. Phases 1–5 entregues.
+
+Branch de trabalho: **`claude-exploration`** (worktree `/Users/dhiego/maestro-swarm-claude`).
+Remote `upstream` = generalaction/emdash (para sync). `origin` = dspinillo/maestro-swarm.
+
+## 2. O que está PRONTO e commitado
+
+Histórico (mais recente em cima):
+```
+d258723a3 feat(orchestrator): tipo 'orchestrator' + plan factory & validação de deps (Camada C passo 1)
+40882fcd4 feat(conversations): seletor de modo Agent/Plan no composer (grounded)
+6efe713bf feat(tasks): aviso de repo sem commit no Create Task (substitui bloqueio mudo)
+b586cee17 fix(tasks): allow creating a task while a workspace is active + model label
+ba6dac7a9 feat(ui): collapse control no header do painel direito (Phase 5)
+7826c5309 feat(ui): diff stats sutis no hover (Phase 4)
+d8123febe feat(ui): model selector reusável + modelo na conversa inicial (Phase 3)
+8b67fb453 feat(ui): header All files/Changes/Checks no painel direito (Phase 2)
+6e417d4b4 feat(ui): tab bar chat-first no estado inicial seguro (Phase 1)
+25cd017a4 feat(orchestrator): plan reducer puro (monitor)
+51a4b158a feat(orchestrator): dispatch + plan schema + model na automation
+5a242c4ef docs(adr): 0003 design do orquestrador
+908d35ca9 feat(pty): guardrail de auth por assinatura (Camada B)
+0619c615f docs(adr): 0001 seleção de modelo
+038cdf3b7 / 7a96cb994 / e4b1d0531 feat(models): Camada A (seleção de modelo ponta-a-ponta)
+(+ 76c63f258 base do fork = merge do upstream Emdash)
+```
+
+### Track Orquestrador (backend, testado)
+- **Camada A** — seleção de modelo por conversa, ponta-a-ponta: `--model` no spawn
+  (`packages/core/.../helpers/standard-command.ts`), plugin `claude` com Opus/Sonnet/Haiku,
+  modelo em `conversationConfig` → spawn. ADR `docs/adr/0001`.
+- **Camada B** — guardrail de assinatura: `pty-env.ts` `stripSubscriptionBypassEnv` +
+  `subscriptionOnly` (default true) remove API keys do env do agente. ADR `docs/adr/0002`.
+- **Camada C (núcleo)** — `apps/emdash-desktop/src/shared/core/orchestrator/`:
+  `dispatch.ts` (tabela §4), `plan.ts` (schema + readySteps), `plan-reducer.ts` (transições).
+  ADR `docs/adr/0003`.
+- **Camada C (passo 1, `d258723a3`)** — groundwork inline (sem migração SQL, puro):
+  `tasks.type` agora inclui `'orchestrator'` (union `TaskType` + guard `isOrchestratorTask`;
+  coluna `type` já é texto default `'task'`, então é mudança só de valor). `plan.ts` ganhou
+  `buildInitialPlan(mission, steps)` (cria plano `awaiting-approval`, todos steps `pending`) e
+  `validatePlanDependencies` (rejeita ids duplicados, deps desconhecidas/self, e ciclos via Kahn —
+  evita deadlock no fan-out). +11 testes.
+  **Falta** (precisa do app rodando p/ validar): action `executeOrchestrate` (fan-out sobre
+  `automations/actions/taskCreate.ts`, iterando `readySteps` + `markStepRunning`, passando
+  `provider`+`model`+`permissionMode` do step ao `createConversation`), monitor via `agent-hooks`
+  AgentStatus (`applyChildStatus`→`withDerivedStatus` já prontos), persistir o plano no config da
+  task orquestradora, e UI de aprovação. NOTA: `executeTaskCreate` ainda não passa `model`/
+  `permissionMode` — é o ponto a estender no fan-out.
+
+### Track UI Redesign
+- **Phase 1**: TabBar enxuta no estado inicial seguro (1 conversa, nada aberto) —
+  `features/tasks/view/tab-bar.tsx`.
+- **Phase 2**: header All files/Changes/Checks — `features/tasks/view/task-sidebar.tsx`
+  (reusa EditorFileTree, ChangesPanel, PrChecksList; novo SidebarTab `'checks'`).
+- **Phase 3**: `features/tasks/conversations/model-selector.tsx` (InlineModelSelector +
+  useModelOptions); modelo na criação inicial da task (fecha gap da Layer A).
+- **Phase 4**: diff stats sutis (`features/sidebar/task-item.tsx`).
+- **Phase 5**: botão colapsar no header do painel (aditivo).
+
+## 3. BUG investigado e resolvido (criar 2º workspace)
+
+**Sintoma**: com um workspace já aberto, o botão **Create** do Create Task fica desabilitado.
+**Causa raiz (confirmada via log)**: o repo de teste (`~/Documents/maestrotests`) tem
+`isUnborn: true` — **nenhum commit**. Com unborn, o app força `createBranchAndWorktree=false`,
+cai no caminho "checkout da branch existente" (`main`), e como o workspace existente já está
+em `main`, o `branchConflict` zera o `isValid`. Git não cria 2 worktrees num repo sem commits.
+**Fix do usuário**: `cd ~/Documents/maestrotests && git commit --allow-empty -m "init"`.
+Depois disso cria workspaces normalmente.
+
+Commits relacionados (já aplicados, `b586cee17`):
+- `use-branch-selection.ts`: fallback de `defaultBranch` → `currentBranch` (robustez; não era a
+  causa, mas é benigno e correto).
+- `model-selector.tsx`: passa `items` ao `<Select>` para o trigger mostrar "Default" em vez do
+  sentinel cru `__default__` (bug visual real, corrigido).
+
+**Melhoria de UX pendente (opcional)**: quando `isUnborn`, em vez de desabilitar o Create em
+silêncio, mostrar no modal "Faça um commit inicial neste repositório para criar workspaces".
+Lógica relevante: `features/tasks/create-task-modal/use-workspace-config.ts` (isValid) +
+`use-create-task-callback.ts` (canCreate) + `use-project-git-context.ts` (isUnborn).
+
+## 4. Warnings de console observados (investigar)
+- "Base UI: changing uncontrolled→controlled value of Select" — provavelmente do
+  InlineModelSelector; checar se `value` alterna undefined↔string.
+- "<button> cannot contain a nested <button>" — checar TooltipTrigger+Button (padrão usado em
+  tab-bar-actions e no botão de colapsar da Phase 5).
+- "'Mod+Shift+A' is already registered" — hotkey duplicado (`initial-conversation-section.tsx:154`).
+Nenhum bloqueia uso; são higiene.
+
+## 5. Ambiente / gotchas (importante p/ não repetir dor)
+- **Rodar o app**: `cd /Users/dhiego/maestro-swarm-claude/apps/emdash-desktop && pnpm run dev`
+  (uma linha; HMR no renderer). DevTools: `Cmd+Option+I`.
+- **Electron**: o binário foi consertado (estava com cache corrompido). Se reaparecer "Electron
+  failed to install correctly": limpar `~/Library/Caches/electron` + `node_modules/electron/dist`
+  e rodar `node node_modules/electron/install.js`. (Há um `node_modules/electron/fix.cjs` de apoio.)
+- **Paste no terminal do usuário** corrompe comandos multi-linha/comentários → sempre dar comando
+  em UMA linha, sem `#`.
+- **Subagentes em background NÃO funcionam aqui** (worktree base = origin/main vazio + Bash negado).
+  Fazer trabalho de codebase inline.
+- **1 teste pré-existente falha** no upstream: `deleteProject.test.ts` (não relacionado às mudanças).
+  Resto: 1853/1854 verde; typecheck/lint limpos.
+- `package.json` aparece modificado por causa de `pnpm approve-builds` (electron-winstaller,
+  @parcel/watcher em ignoredBuiltDependencies) — ruído, pode ignorar/descartar.
+
+## 6. Próximos passos sugeridos
+1. ✅ FEITO (`6efe713bf`) — mensagem de "repo sem commit" no Create Task quando `isUnborn`
+   (Alert warning no topo do modal, `create-task-modal.tsx`).
+2. ⏳ PARCIAL (`40882fcd4`) — feature **mode** entregue como toggle grounded **Agent/Plan**:
+   `Plan` injeta `--permission-mode plan` (Claude), `Agent` = default. Wiring ponta-a-ponta
+   (core `permissionModeFlag` em `standard-command.ts` → suprime auto-approve quando há modo;
+   plugin claude opta com `--permission-mode`; schemas `conversation-config`/`task-config`/
+   `Conversation`/`CreateConversationParams`; `permission-modes.ts` helper `supportsPlanMode`
+   (só claude); main wiring local+ssh; renderer `permission-mode-selector.tsx` no composer e no
+   create-conversation modal). **Pílula está como `<Select>` simples** — o **restyle visual
+   "pílulas estilo Conductor"** (agent/model/mode/send) ainda não foi feito; fazer COM o app aberto.
+   Modos Debug/Ask foram descartados (não têm flag real no Claude CLI; seriam só prompt-prefix).
+3. (UI) Phase 6: QA responsivo, dark theme, focus rings, empty states.
+4. (Orquestrador) Camada C — **passo 1 FEITO** (`d258723a3`) + **fan-out backend FEITO**
+   (Passos A+B, ainda NÃO commitado; tudo verde: typecheck/lint, 1865 testes passam, +18 novos).
+   Decisões deste incremento: **plano manual** (usuário define steps na UI) e **sem encadeamento
+   de contexto** (só ordenação por `dependsOn` em waves; git é a verdade compartilhada).
+   Entregue:
+   - **Persistência**: coluna nullable `tasks.orchestrator_plan` (versionedJsonColumn) — migração
+     `drizzle/0016_third_rage.sql` (`test:migrations` verde). Fix colateral: `import.meta.env?.`
+     em `src/shared/logger.ts` (db:generate falhava em CJS sem isso).
+   - **`spawnChildTask`** (`src/main/core/tasks/operations/spawnChildTask.ts`): motor reutilizável
+     prepare→commit→finalize→launch→createConversation com `model`/`permissionMode` + hooks de
+     lifecycle. `executeTaskCreate` foi refatorado p/ delegar a ele (14/14 testes da automation OK).
+   - **`executeOrchestrate`** (`src/main/core/orchestrator/execute-orchestrate.ts`): fan-out por
+     wave sobre `readySteps`→`spawnChildTask`→`markStepRunning`, persistindo cada dispatch; branch
+     base = `gitRepository.getDefaultBranch()`; dispatch sequencial (evita lock do git worktree).
+   - **Monitor** (`orchestrator-monitor.ts`): assina `conversationAgentStatusChangedChannel`,
+     `applyChildStatus`→`withDerivedStatus`→persiste→próxima wave. Iniciado no boot (`index.ts`).
+   - **plan-store.ts** (read/write + emit `orchestratorPlanChangedChannel`), **controller.ts**
+     (`createOrchestratorTask`/`approveOrchestratorPlan`/`cancelOrchestratorPlan`/`getOrchestratorPlan`,
+     registrado em `rpc.ts` como `orchestrator`), **create-orchestrator-task.ts**, evento em
+     `src/shared/core/orchestrator/events.ts`. Step schema ganhou `permissionMode`. `mapTaskRowToTask`
+     agora casteia `type` como `TaskType` (inclui 'orchestrator').
+   **FALTA — Passo C (UI, precisa do app aberto p/ iterar visual)**: (a) modal "Create Orchestrator"
+   (missão + lista de steps: title/prompt/provider/modelo via `InlineModelSelector`/modo via
+   `permission-mode-selector`/`dependsOn`), registrado em `modal-registry.ts`; (b) painel do plano +
+   aprovação (badges de status, [Aprovar]/[Cancelar], live via `orchestratorPlanChangedChannel`);
+   (c) indicador de task orquestradora na sidebar (`features/sidebar/task-item.tsx`). NOTA: a task
+   orquestradora não tem worktree — o painel do plano substitui a view normal de workspace.
+   Verificação E2E no plano `~/.claude/plans/sunny-sparking-elephant.md`.
+
+## 7. Gate de verificação (rodar antes de commitar)
+```
+pnpm --filter @emdash/emdash-desktop run typecheck
+pnpm --filter @emdash/emdash-desktop run lint
+pnpm --filter @emdash/emdash-desktop exec vitest run --project node
+```
+(core/plugins precisam de `run build` antes do typecheck do app se mexer neles.)
