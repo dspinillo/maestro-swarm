@@ -103,29 +103,28 @@ function Block({ block }: { block: TranscriptBlock }) {
   }
 }
 
-export function TranscriptMessageView({ message }: { message: TranscriptMessage }) {
-  const isUser = message.role === 'user';
-  // A user line that only carries tool results is agent plumbing, not a chat turn.
-  const isToolResultOnly =
-    isUser && message.blocks.every((b) => b.type === 'tool_result');
-
-  if (isUser && !isToolResultOnly) {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-background-secondary px-3 py-2 text-sm leading-relaxed">
-          {message.blocks.map((block, i) => (
-            <Block key={i} block={block} />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
+/** The user's own message — a bordered card spanning the column (Cursor style). */
+export function UserTurn({ message }: { message: TranscriptMessage }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="rounded-xl border border-border bg-background-secondary/40 px-4 py-2.5 text-sm leading-relaxed">
       {message.blocks.map((block, i) => (
         <Block key={i} block={block} />
       ))}
+    </div>
+  );
+}
+
+/**
+ * One agent turn: all the assistant blocks (thinking, text, tool calls) and the
+ * tool results they produced, flowing together below the user's message — no
+ * card, so the user's card is the visual divider between turns.
+ */
+export function AgentTurn({ messages }: { messages: TranscriptMessage[] }) {
+  return (
+    <div className="flex flex-col gap-3 px-0.5">
+      {messages.flatMap((message, mi) =>
+        message.blocks.map((block, bi) => <Block key={`${mi}-${bi}`} block={block} />)
+      )}
     </div>
   );
 }

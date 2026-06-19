@@ -1,9 +1,34 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TranscriptMessage } from '@shared/core/conversations/transcript/transcript-entry';
 import { TranscriptComposer } from './transcript-composer';
-import { TranscriptMessageView } from './transcript-message';
+import { AgentTurn, UserTurn } from './transcript-message';
 import { TranscriptThinking } from './transcript-thinking';
 import { useTranscript } from './use-transcript';
+
+type Turn =
+  | { kind: 'user'; id: string; message: TranscriptMessage }
+  | { kind: 'agent'; id: string; messages: TranscriptMessage[] };
+
+// A real user chat turn carries text/thinking — anything that's only tool results
+// is agent plumbing and belongs to the agent's turn, not a user bubble.
+function isUserChatTurn(message: TranscriptMessage): boolean {
+  return message.role === 'user' && !message.blocks.every((b) => b.type === 'tool_result');
+}
+
+/** Group the flat message list into user cards and the agent turns between them. */
+function groupTurns(messages: TranscriptMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  for (const message of messages) {
+    if (isUserChatTurn(message)) {
+      turns.push({ kind: 'user', id: message.uuid, message });
+    } else {
+      const last = turns[turns.length - 1];
+      if (last?.kind === 'agent') last.messages.push(message);
+      else turns.push({ kind: 'agent', id: message.uuid, messages: [message] });
+    }
+  }
+  return turns;
+}
 
 interface TranscriptViewProps {
   conversationId: string | null | undefined;
@@ -128,15 +153,20 @@ export function TranscriptView({ conversationId, sessionId, ready, working }: Tr
     );
   } else {
     body = (
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
-        {messages.map((message) => (
-          <TranscriptMessageView key={message.uuid} message={message} />
-        ))}
+      <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-5">
+        {groupTurns(messages).map((turn) =>
+          turn.kind === 'user' ? (
+            <UserTurn key={turn.id} message={turn.message} />
+          ) : (
+            <AgentTurn key={turn.id} messages={turn.messages} />
+          )
+        )}
         {pending.map((p) => (
-          <div key={p.id} className="flex justify-end opacity-60">
-            <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-background-secondary px-3 py-2 text-sm leading-relaxed">
-              {p.text}
-            </div>
+          <div
+            key={p.id}
+            className="whitespace-pre-wrap rounded-xl border border-border bg-background-secondary/40 px-4 py-2.5 text-sm leading-relaxed opacity-60"
+          >
+            {p.text}
           </div>
         ))}
         {showThinking ? <TranscriptThinking /> : null}
